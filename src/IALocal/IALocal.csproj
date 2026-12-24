@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>IALocal</AssemblyName>
+    <RootNamespace>IALocal</RootNamespace>
+    <ApplicationIcon>..\..\assets\AppIcon.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>IA Local - Qwen4-35B-A3B</Product>
+    <Description>Panel de control e instalador local para Qwen4-35B-A3B con llama.cpp CUDA</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\panel\index.html" LogicalName="IALocal.index.html" />
+  </ItemGroup>
+</Project>

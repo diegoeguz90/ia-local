@@ -1,0 +1,22 @@
+# Binarios de llama.cpp, modelos GGUF, artefactos de build y pruebas locales
+bin/
+models/
+tmp/
+logs/
+workspace/
+publish/
+dist/
+src/**/bin/
+src/**/obj/
+
+# Estado runtime local
+.server-state.json
+
+# Python / OS / Secretos
+__pycache__/
+*.pyc
+*.pyo
+.env
+.env.*
+.DS_Store
+Thumbs.db
