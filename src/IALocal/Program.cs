@@ -13,7 +13,7 @@ namespace IALocal;
 
 internal static class Program
 {
-    private static readonly string RootDir = AppContext.BaseDirectory.TrimEnd('\\', '/');
+    private static readonly string RootDir = ResolveRootDir();
     private static readonly string BinDir = Path.Combine(RootDir, "bin", "llama-cpp");
     private static readonly string ServerExe = Path.Combine(BinDir, "llama-server.exe");
     private static readonly string ModelsDir = Path.Combine(RootDir, "models");
@@ -289,6 +289,42 @@ internal static class Program
                     int p = body["port"]?.GetValue<int>() ?? 8080;
                     await SendJsonAsync(resp, ConfigureOpenCode(p));
                 }
+                else if (path == "/api/test")
+                {
+                    var st = await GetServerStatusAsync();
+                    if (!(st["running"]?.GetValue<bool>() ?? false))
+                    {
+                        resp.StatusCode = 400;
+                        await SendJsonAsync(resp, new JsonObject { ["ok"] = false, ["error"] = "El servidor está detenido." });
+                    }
+                    else
+                    {
+                        try
+                        {
+                            string alias = st["state"]?["alias"]?.GetValue<string>() ?? "qwen4-35b-a3b";
+                            var payload = new JsonObject
+                            {
+                                ["model"] = alias,
+                                ["messages"] = new JsonArray { new JsonObject { ["role"] = "user", ["content"] = "Responde en 5 palabras: estoy operando en local." } },
+                                ["max_tokens"] = 32,
+                                ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false }
+                            };
+                            using var cts = new CancellationTokenSource(45000);
+                            using var content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
+                            using var hr = await Http.PostAsync($"{st["url"]!.GetValue<string>()}/v1/chat/completions", content, cts.Token);
+                            string rTxt = await hr.Content.ReadAsStringAsync(cts.Token);
+                            var rJson = JsonNode.Parse(rTxt) as JsonObject;
+                            double tps = Math.Round(rJson?["timings"]?["predicted_per_second"]?.GetValue<double>() ?? 0, 1);
+                            string reply = rJson?["choices"]?[0]?["message"]?["content"]?.GetValue<string>()?.Trim() ?? "";
+                            await SendJsonAsync(resp, new JsonObject { ["ok"] = true, ["tps"] = tps, ["reply"] = reply });
+                        }
+                        catch (Exception ex)
+                        {
+                            resp.StatusCode = 500;
+                            await SendJsonAsync(resp, new JsonObject { ["ok"] = false, ["error"] = ex.Message });
+                        }
+                    }
+                }
                 else
                 {
                     resp.StatusCode = 404;
@@ -443,24 +479,38 @@ internal static class Program
         catch { return null; }
     }
 
+    private static string ResolveRootDir()
+    {
+        string baseDir = AppContext.BaseDirectory.TrimEnd('\\', '/');
+        if (Directory.Exists(Path.Combine(baseDir, "bin")) || Directory.Exists(Path.Combine(baseDir, "models")))
+            return baseDir;
+        string? parent = Directory.GetParent(baseDir)?.FullName;
+        if (parent != null && (Directory.Exists(Path.Combine(parent, "bin")) || Directory.Exists(Path.Combine(parent, "models"))))
+            return parent;
+        string cwd = Directory.GetCurrentDirectory().TrimEnd('\\', '/');
+        if (Directory.Exists(Path.Combine(cwd, "bin")) || Directory.Exists(Path.Combine(cwd, "models")))
+            return cwd;
+        return baseDir;
+    }
+
     private static List<(int pid, double ramGb)> GetLlamaPids()
     {
-        var list = new List<(int, double)>();
+        var exact = new List<(int, double)>();
+        var anySrv = new List<(int, double)>();
         string expected = ServerExe.ToLowerInvariant();
         foreach (var p in Process.GetProcessesByName("llama-server"))
         {
             try
             {
+                double ram = Math.Round(p.WorkingSet64 / 1073741824.0, 2);
                 string? path = p.MainModule?.FileName;
-                if (path != null && path.ToLowerInvariant() == expected)
-                {
-                    list.Add((p.Id, Math.Round(p.WorkingSet64 / 1073741824.0, 2)));
-                }
+                if (path != null && path.ToLowerInvariant() == expected) exact.Add((p.Id, ram));
+                else anySrv.Add((p.Id, ram));
             }
             catch { }
             finally { p.Dispose(); }
         }
-        return list;
+        return exact.Count > 0 ? exact : anySrv;
     }
 
     private static string? GetCudaVersion()

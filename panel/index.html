@@ -314,6 +314,7 @@
         <div class="actions">
           <button id="btnStart" class="btn-primary">▶ Iniciar servidor</button>
           <button id="btnStop" class="btn-danger">■ Detener por completo</button>
+          <button id="btnTest" class="btn-blue">⚡ Probar modelo</button>
           <button id="btnChat" class="btn-ghost">Abrir Chat Web</button>
           <button id="btnLogs" class="btn-ghost">Logs</button>
           <span id="toast" class="toast"></span>
@@ -614,6 +615,7 @@ api_key:  local</div>
           pill.className = "pill ok";
           $("btnStart").textContent = "↻ Reiniciar con esta config";
           $("btnStop").disabled = busy;
+          $("btnTest").disabled = busy;
           $("btnChat").disabled = false;
           $("activeMeta").textContent = st.model_label
             ? `Activo: ${st.model_label} · ${st.ctx_label || st.context} · KV ${st.kv_quant} · -ncmoe ${st.cpu_moe}`
@@ -625,6 +627,7 @@ api_key:  local</div>
           pill.className = "pill";
           $("btnStart").textContent = "▶ Iniciar servidor";
           $("btnStop").disabled = true;
+          $("btnTest").disabled = true;
           $("btnChat").disabled = true;
           $("activeMeta").textContent = "Modelo activo: ninguno";
         }
@@ -748,6 +751,24 @@ api_key:  local</div>
       const d = await res.json();
       $("wizToast").textContent = d.ok ? `Configurado en ${d.path}` : "Error configurando OpenCode";
       refreshPreflight();
+    };
+
+    $("btnTest").onclick = async () => {
+      if (busy) return;
+      busy = true;
+      $("btnTest").disabled = true;
+      setToast("Probando inferencia en vivo...");
+      try {
+        const res = await fetch("/api/test", { method: "POST" });
+        const d = await res.json();
+        if (d.ok) setToast(`✓ OK (${d.tps} tok/s): "${(d.reply || "").slice(0, 60)}"`);
+        else setToast(d.error || "Error en prueba", true);
+      } catch {
+        setToast("No se pudo probar el servidor", true);
+      } finally {
+        busy = false;
+        poll();
+      }
     };
 
     $("btnChat").onclick = () => window.open(currentUrl, "_blank");

@@ -216,15 +216,19 @@ def get_llama_pids():
         if isinstance(data, dict):
             data = [data]
         expected = str(SERVER_EXE).lower()
-        out = []
+        exact = []
+        any_srv = []
         for p in data:
             ep = (p.get("ExecutablePath") or "").lower()
+            item = {
+                "pid": int(p["ProcessId"]),
+                "ram_gb": round((p.get("WorkingSetSize") or 0) / (1024 ** 3), 2),
+            }
             if ep == expected:
-                out.append({
-                    "pid": int(p["ProcessId"]),
-                    "ram_gb": round((p.get("WorkingSetSize") or 0) / (1024 ** 3), 2),
-                })
-        return out
+                exact.append(item)
+            else:
+                any_srv.append(item)
+        return exact or any_srv
     except Exception:
         return []
 
@@ -793,6 +797,31 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/setup/opencode":
             port = int(body.get("port", 8080))
             self._send_json(configure_opencode(port))
+        elif self.path == "/api/test":
+            st = get_server_status()
+            if not st.get("running"):
+                self._send_json({"ok": False, "error": "El servidor está detenido."}, 400)
+            else:
+                try:
+                    payload = json.dumps({
+                        "model": (st.get("state") or {}).get("alias", "qwen4-35b-a3b"),
+                        "messages": [{"role": "user", "content": "Responde en 5 palabras: estoy operando en local."}],
+                        "max_tokens": 32,
+                        "chat_template_kwargs": {"enable_thinking": False},
+                    }).encode("utf-8")
+                    req = urllib.request.Request(
+                        f"{st['url']}/v1/chat/completions",
+                        data=payload,
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=45) as resp:
+                        r = json.loads(resp.read().decode("utf-8"))
+                    tps = round((r.get("timings") or {}).get("predicted_per_second", 0), 1)
+                    txt = (r["choices"][0]["message"]["content"] or "").strip()
+                    self._send_json({"ok": True, "tps": tps, "reply": txt})
+                except Exception as e:
+                    self._send_json({"ok": False, "error": str(e)}, 500)
         else:
             self.send_response(404)
             self.end_headers()

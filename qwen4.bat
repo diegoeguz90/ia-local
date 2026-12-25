@@ -16,14 +16,42 @@ $ErrorActionPreference = "Stop"
 
 $Root      = $RootDir.TrimEnd('\', '/')
 $ServerExe = Join-Path $Root "bin\llama-cpp\llama-server.exe"
-$ModelPath = Join-Path $Root "models\Qwen4-35B-A3B-UD-IQ3_XXS\Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf"
+$ModelsDir = Join-Path $Root "models"
 $StateFile = Join-Path $Root ".server-state.json"
 $LogDir    = Join-Path $Root "logs"
 $LogOut    = Join-Path $LogDir "server.out.log"
 $LogErr    = Join-Path $LogDir "server.err.log"
 
+function Get-InstalledModels {
+    $list = @()
+    if (-not (Test-Path $ModelsDir)) { return $list }
+    foreach ($dir in (Get-ChildItem $ModelsDir -Directory | Sort-Object Name)) {
+        $mf = Get-ChildItem $dir.FullName -Filter "*-00001-of-*.gguf" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $mf) {
+            $mf = Get-ChildItem $dir.FullName -Filter "*.gguf" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+        }
+        if (-not $mf) { continue }
+        $gb = [math]::Round($mf.Length / 1GB, 2)
+        $is2Bit = ($dir.Name -match "IQ2|Q2")
+        $shortTag = if ($is2Bit) { "Q2 (2-bit, $gb GB)" } else { "Q3 (3-bit, $gb GB)" }
+        $label = $dir.Name -replace "^Qwen4-35B-A3B-", "Qwen4 35B · "
+        $list += [PSCustomObject]@{
+            Id       = $dir.Name
+            Label    = $label
+            ShortTag = $shortTag
+            Is2Bit   = $is2Bit
+            SizeGb   = $gb
+            Path     = $mf.FullName
+        }
+    }
+    return $list
+}
+
+$InstalledModels = @(Get-InstalledModels)
+
 # Configuracion editable desde el menu (valores iniciales optimos para agentes)
 $Cfg = [ordered]@{
+    ModelIdx    = 0
     ContextList = @("64k", "128k", "192k", "256k", "384k", "512k")
     ContextIdx  = 3          # 256k por defecto
     CustomCtx   = ""
@@ -33,9 +61,14 @@ $Cfg = [ordered]@{
     HostIdx     = 0          # localhost
     Port        = 8080
     Mtp         = $true
-    Threads     = 10
+    Threads     = [math]::Max(4, [Environment]::ProcessorCount - 2)
     Parallel    = 1
     Alias       = "qwen4-35b-a3b"
+}
+
+# Preferir Q3 (UD-IQ3_XXS) por defecto si esta instalado
+for ($mi = 0; $mi -lt $InstalledModels.Count; $mi++) {
+    if (-not $InstalledModels[$mi].Is2Bit) { $Cfg.ModelIdx = $mi; break }
 }
 
 function Parse-ContextTokens([string]$val) {
@@ -46,12 +79,19 @@ function Parse-ContextTokens([string]$val) {
     throw "Contexto invalido: $val"
 }
 
+function Get-SelectedModel {
+    if ($InstalledModels.Count -eq 0) { return $null }
+    if ($Cfg.ModelIdx -ge $InstalledModels.Count) { $Cfg.ModelIdx = 0 }
+    return $InstalledModels[$Cfg.ModelIdx]
+}
+
 function Get-SelectedContextLabel {
     if ($Cfg.CustomCtx -ne "") { return $Cfg.CustomCtx }
     return $Cfg.ContextList[$Cfg.ContextIdx]
 }
 
 function Resolve-EffectiveParams {
+    $m = Get-SelectedModel
     $ctxLabel = Get-SelectedContextLabel
     $ctxTokens = Parse-ContextTokens $ctxLabel
     $kvSel = $Cfg.KvList[$Cfg.KvIdx]
@@ -59,12 +99,21 @@ function Resolve-EffectiveParams {
         if ($ctxTokens -ge 196608) { "q4_0" } else { "q8_0" }
     } else { $kvSel }
 
-    $ncmoe = if ($ctxTokens -ge 393216) { 40 }
-             elseif ($ctxTokens -ge 196608) { if ($kvEff -eq "q4_0") { 38 } else { 40 } }
-             elseif ($ctxTokens -ge 131072) { if ($kvEff -eq "q4_0") { 36 } else { 37 } }
-             else { 35 }
+    $is2Bit = ($null -ne $m -and $m.Is2Bit)
+    if ($is2Bit) {
+        $ncmoe = if ($ctxTokens -ge 393216) { 39 }
+                 elseif ($ctxTokens -ge 196608) { if ($kvEff -eq "q4_0") { 37 } else { 39 } }
+                 elseif ($ctxTokens -ge 131072) { if ($kvEff -eq "q4_0") { 35 } else { 36 } }
+                 else { 33 }
+    } else {
+        $ncmoe = if ($ctxTokens -ge 393216) { 40 }
+                 elseif ($ctxTokens -ge 196608) { if ($kvEff -eq "q4_0") { 38 } else { 40 } }
+                 elseif ($ctxTokens -ge 131072) { if ($kvEff -eq "q4_0") { 36 } else { 37 } }
+                 else { 35 }
+    }
 
     return [PSCustomObject]@{
+        Model         = $m
         ContextLabel  = $ctxLabel
         ContextTokens = $ctxTokens
         KvSelected    = $kvSel
@@ -95,18 +144,48 @@ function Get-SavedState {
     return $null
 }
 
-function Get-GpuVram {
+function Get-HardwareTelemetry {
+    $gpuStr = "N/D"
+    $vramStr = "N/D"
     if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
-        $line = (nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader 2>$null | Select-Object -First 1)
-        if ($line) { return $line.Trim() }
+        $line = (nvidia-smi --query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1)
+        if ($line) {
+            $parts = $line.Split(",") | ForEach-Object { $_.Trim() }
+            if ($parts.Count -ge 5) {
+                $gName = $parts[0] -replace "^NVIDIA GeForce ", ""
+                $temp  = [math]::Round([double]$parts[1], 0)
+                $util  = [math]::Round([double]$parts[2], 0)
+                $vUsed = [math]::Round([double]$parts[3] / 1024, 1)
+                $vTot  = [math]::Round([double]$parts[4] / 1024, 1)
+                $gpuStr  = "$gName | ${temp}C | Uso ${util}%"
+                $vramStr = "${vUsed}/${vTot} GB ($($parts[3]) MiB)"
+            }
+        }
     }
-    return "N/D"
+
+    $cpuPct = 0; $ramUsed = 0; $ramTot = 0
+    try {
+        $os = Get-CimInstance Win32_OperatingSystem
+        $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+        $cpuPct  = [int]$cpu.LoadPercentage
+        $ramTot  = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
+        $ramFree = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
+        $ramUsed = [math]::Round($ramTot - $ramFree, 1)
+    } catch {}
+
+    return [PSCustomObject]@{
+        Gpu     = $gpuStr
+        Vram    = $vramStr
+        CpuPct  = $cpuPct
+        RamUsed = $ramUsed
+        RamTot  = $ramTot
+    }
 }
 
 function Get-LiveStatus {
     $procs = Get-ServerProcesses
     $state = Get-SavedState
-    $vram  = Get-GpuVram
+    $hw    = Get-HardwareTelemetry
 
     if ($procs.Count -eq 0) {
         return [PSCustomObject]@{
@@ -114,7 +193,7 @@ function Get-LiveStatus {
             Health  = "DETENIDO"
             Pid     = $null
             RamGb   = 0
-            Vram    = $vram
+            Hw      = $hw
             State   = $null
             Url     = "http://127.0.0.1:$($Cfg.Port)"
         }
@@ -136,7 +215,7 @@ function Get-LiveStatus {
         Health  = $health
         Pid     = $pidVal
         RamGb   = $ramGb
-        Vram    = $vram
+        Hw      = $hw
         State   = $state
         Url     = "http://${hHost}:${port}"
     }
@@ -154,9 +233,7 @@ function Stop-Server([switch]$Quiet) {
         return $true
     }
 
-    foreach ($id in $pids) {
-        Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
-    }
+    foreach ($id in $pids) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
     for ($i = 0; $i -lt 24; $i++) {
         if ((Get-ServerProcesses).Count -eq 0) { break }
         Start-Sleep -Milliseconds 250
@@ -169,22 +246,21 @@ function Stop-Server([switch]$Quiet) {
         return $false
     }
     if (-not $Quiet) {
-        Write-Host "  Servidor detenido por completo. VRAM actual: $(Get-GpuVram)" -ForegroundColor Green
+        $hw = Get-HardwareTelemetry
+        Write-Host "  Servidor detenido por completo. VRAM actual: $($hw.Vram)" -ForegroundColor Green
     }
     return $true
 }
 
 function Start-Server {
     if (-not (Test-Path $ServerExe)) { Write-Host "  ERROR: Falta $ServerExe" -ForegroundColor Red; return $false }
-    if (-not (Test-Path $ModelPath)) { Write-Host "  ERROR: Falta $ModelPath" -ForegroundColor Red; return $false }
-
-    if ((Get-ServerProcesses).Count -gt 0) {
-        Stop-Server -Quiet | Out-Null
-    }
-
     $p = Resolve-EffectiveParams
+    if (-not $p.Model) { Write-Host "  ERROR: No se encontraron modelos GGUF en $ModelsDir" -ForegroundColor Red; return $false }
+
+    if ((Get-ServerProcesses).Count -gt 0) { Stop-Server -Quiet | Out-Null }
+
     $argsList = @(
-        "-m", $ModelPath,
+        "-m", $p.Model.Path,
         "--alias", $Cfg.Alias,
         "-ngl", "99",
         "--n-cpu-moe", "$($p.CpuMoe)",
@@ -206,15 +282,14 @@ function Start-Server {
         "--host", $p.Host,
         "--port", "$($p.Port)"
     )
-    if ($p.Mtp) {
-        $argsList += @("--spec-type", "draft-mtp", "--spec-draft-n-max", "2")
-    }
+    if ($p.Mtp) { $argsList += @("--spec-type", "draft-mtp", "--spec-draft-n-max", "2") }
 
     New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
     Remove-Item $LogOut, $LogErr -Force -ErrorAction SilentlyContinue
 
     Write-Host ""
-    Write-Host "  Iniciando Qwen4-35B-A3B ($($p.ContextLabel) | KV $($p.KvEffective) | -ncmoe $($p.CpuMoe) | MTP: $($p.Mtp))..." -ForegroundColor Cyan
+    Write-Host "  Iniciando $($p.Model.Label) [$($p.Model.ShortTag)]" -ForegroundColor Cyan
+    Write-Host "  Contexto: $($p.ContextLabel) | KV $($p.KvEffective) | -ncmoe $($p.CpuMoe) | Hilos $($Cfg.Threads) | MTP: $($p.Mtp)..." -ForegroundColor DarkGray
 
     $proc = Start-Process -FilePath $ServerExe `
         -ArgumentList $argsList `
@@ -236,37 +311,62 @@ function Start-Server {
 
     if (-not $ready) {
         Write-Host "  ERROR: El servidor no logro arrancar." -ForegroundColor Red
-        if (Test-Path $LogErr) {
-            Get-Content $LogErr -Tail 15 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkYellow }
-        }
+        if (Test-Path $LogErr) { Get-Content $LogErr -Tail 15 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkYellow } }
         Stop-Server -Quiet | Out-Null
         return $false
     }
 
     [PSCustomObject]@{
-        pid        = $proc.Id
-        host       = $p.Host
-        port       = $p.Port
-        alias      = $Cfg.Alias
-        context    = $p.ContextTokens
-        ctx_label  = $p.ContextLabel
-        kv_quant   = $p.KvEffective
-        cpu_moe    = $p.CpuMoe
-        mtp        = $p.Mtp
-        started_at = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+        pid         = $proc.Id
+        model_id    = $p.Model.Id
+        model_label = $p.Model.Label
+        host        = $p.Host
+        port        = $p.Port
+        alias       = $Cfg.Alias
+        context     = $p.ContextTokens
+        ctx_label   = $p.ContextLabel
+        kv_quant    = $p.KvEffective
+        kv_selected = $p.KvSelected
+        cpu_moe     = $p.CpuMoe
+        mtp         = $p.Mtp
+        started_at  = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
     } | ConvertTo-Json | Set-Content -Path $StateFile -Encoding UTF8
 
-    Write-Host "  LISTO! API OpenAI: http://${healthHost}:$($p.Port)/v1 | Modelo: $($Cfg.Alias)" -ForegroundColor Green
+    Write-Host "  LISTO! API OpenAI: http://${healthHost}:$($p.Port)/v1 | Modelo: $($p.Model.Label)" -ForegroundColor Green
     return $true
 }
 
-# --- Modo CLI rapido (opcional): qwen4 start [256k] | qwen4 stop | qwen4 status ---
+function Test-Inference([string]$baseUrl) {
+    try {
+        $body = @{
+            model = $Cfg.Alias
+            messages = @(@{ role = "user"; content = "Responde en una linea corta: funciona correctamente." })
+            max_tokens = 32
+            chat_template_kwargs = @{ enable_thinking = $false }
+        } | ConvertTo-Json -Depth 5
+        $r = Invoke-RestMethod -Uri "$baseUrl/v1/chat/completions" -Method Post -ContentType "application/json" -Body $body -TimeoutSec 45
+        $tps = [math]::Round([double]$r.timings.predicted_per_second, 1)
+        $txt = ($r.choices[0].message.content -replace "`r|`n", " ").Trim()
+        if ($txt.Length -gt 55) { $txt = $txt.Substring(0, 55) + "..." }
+        return "OK ($tps tok/s) -> `"$txt`""
+    } catch {
+        return "ERROR en prueba: $($_.Exception.Message)"
+    }
+}
+
+# --- Modo CLI rapido: qwen4 start [256k] [q2|q3] | qwen4 stop | qwen4 status ---
 if ($CliAction -ne "") {
     switch ($CliAction.ToLowerInvariant()) {
         "start" {
-            if ($ExtraArgs.Count -gt 0) {
-                $arg0 = $ExtraArgs[0]
-                if ($arg0 -match '^\d+[km]?$') { $Cfg.CustomCtx = $arg0 }
+            foreach ($a in $ExtraArgs) {
+                $al = $a.ToLowerInvariant()
+                if ($al -match '^\d+[km]?$') { $Cfg.CustomCtx = $al }
+                elseif ($al -match '^q?2|iq2') {
+                    for ($i = 0; $i -lt $InstalledModels.Count; $i++) { if ($InstalledModels[$i].Is2Bit) { $Cfg.ModelIdx = $i; break } }
+                }
+                elseif ($al -match '^q?3|iq3') {
+                    for ($i = 0; $i -lt $InstalledModels.Count; $i++) { if (-not $InstalledModels[$i].Is2Bit) { $Cfg.ModelIdx = $i; break } }
+                }
             }
             if (-not (Start-Server)) { exit 1 }
             exit 0
@@ -280,12 +380,14 @@ if ($CliAction -ne "") {
             if ($st.Running) {
                 Write-Host "Estado: EN EJECUCION (Health: $($st.Health)) | PID: $($st.Pid)" -ForegroundColor Green
                 if ($st.State) {
-                    Write-Host "  API      : $($st.Url)/v1 (Modelo: $($st.State.alias))"
+                    Write-Host "  Modelo   : $($st.State.model_label) (alias: $($st.State.alias))"
+                    Write-Host "  API      : $($st.Url)/v1"
                     Write-Host "  Contexto : $($st.State.context) ($($st.State.ctx_label)) | KV: $($st.State.kv_quant) | -ncmoe $($st.State.cpu_moe) | MTP: $($st.State.mtp)"
                 }
-                Write-Host "  Memoria  : VRAM $($st.Vram) | RAM $($st.RamGb) GB"
+                Write-Host "  GPU      : $($st.Hw.Gpu) | VRAM $($st.Hw.Vram)"
+                Write-Host "  Sistema  : CPU $($st.Hw.CpuPct)% | RAM $($st.Hw.RamUsed)/$($st.Hw.RamTot) GB (Servidor: $($st.RamGb) GB)"
             } else {
-                Write-Host "Estado: DETENIDO | VRAM actual: $($st.Vram)" -ForegroundColor Yellow
+                Write-Host "Estado: DETENIDO | GPU: $($st.Hw.Gpu) | VRAM: $($st.Hw.Vram)" -ForegroundColor Yellow
             }
             exit 0
         }
@@ -295,6 +397,11 @@ if ($CliAction -ne "") {
 # Sincronizar configuracion inicial del menu con el estado activo si ya esta corriendo
 $initState = Get-SavedState
 if ($initState -and (Get-ServerProcesses).Count -gt 0) {
+    if ($initState.model_id) {
+        for ($i = 0; $i -lt $InstalledModels.Count; $i++) {
+            if ($InstalledModels[$i].Id -eq $initState.model_id) { $Cfg.ModelIdx = $i; break }
+        }
+    }
     $idx = [Array]::IndexOf($Cfg.ContextList, "$($initState.ctx_label)")
     if ($idx -ge 0) { $Cfg.ContextIdx = $idx; $Cfg.CustomCtx = "" } elseif ($initState.context) { $Cfg.CustomCtx = "$($initState.context)" }
     if ($initState.port) { $Cfg.Port = [int]$initState.port }
@@ -312,45 +419,49 @@ $live = Get-LiveStatus
 function Draw-Menu {
     Clear-Host
     $eff = Resolve-EffectiveParams
+    $mSel = $eff.Model
+    $mText = if ($mSel) { "$($mSel.Label) [$($mSel.ShortTag)]" } else { "(Sin modelos en models/)" }
 
-    Write-Host "======================================================================" -ForegroundColor DarkCyan
-    Write-Host "  QWEN4-35B-A3B LOCAL  |  Servidor para Hermes Agent / OpenCode / IA" -ForegroundColor Cyan
-    Write-Host "======================================================================" -ForegroundColor DarkCyan
+    Write-Host "==========================================================================" -ForegroundColor DarkCyan
+    Write-Host "  QWEN4-35B-A3B LOCAL  |  Controlador para OpenCode / Hermes Agent / IA" -ForegroundColor Cyan
+    Write-Host "==========================================================================" -ForegroundColor DarkCyan
 
     if ($live.Running) {
         Write-Host -NoNewline "  Estado   : "
         Write-Host "● EN EJECUCION (Health: $($live.Health))  [PID $($live.Pid)]" -ForegroundColor Green
-        $ctxActive = if ($live.State) { "$($live.State.ctx_label) ($($live.State.context) tok) | KV $($live.State.kv_quant) | MTP $($live.State.mtp)" } else { "Activo" }
-        Write-Host "  Endpoint : $($live.Url)/v1   (Modelo: $($Cfg.Alias))" -ForegroundColor White
-        Write-Host "  Activo   : $ctxActive" -ForegroundColor Gray
-        Write-Host "  Memoria  : VRAM $($live.Vram)  |  RAM $($live.RamGb) GB" -ForegroundColor Gray
+        $mActive = if ($live.State -and $live.State.model_label) { $live.State.model_label } else { "Qwen4-35B-A3B" }
+        $ctxActive = if ($live.State) { "$($live.State.ctx_label) | KV $($live.State.kv_quant) | -ncmoe $($live.State.cpu_moe) | MTP $($live.State.mtp)" } else { "Activo" }
+        Write-Host "  Activo   : $mActive  ($ctxActive)" -ForegroundColor White
+        Write-Host "  Endpoint : $($live.Url)/v1   (alias: $($Cfg.Alias))" -ForegroundColor Gray
     } else {
         Write-Host -NoNewline "  Estado   : "
         Write-Host "○ DETENIDO" -ForegroundColor Yellow
-        Write-Host "  Memoria  : VRAM $($live.Vram)" -ForegroundColor DarkGray
     }
-
-    Write-Host "----------------------------------------------------------------------" -ForegroundColor DarkGray
+    Write-Host "  GPU      : $($live.Hw.Gpu)  |  VRAM $($live.Hw.Vram)" -ForegroundColor DarkGray
+    Write-Host "  Sistema  : CPU $($live.Hw.CpuPct)%  |  RAM $($live.Hw.RamUsed)/$($live.Hw.RamTot) GB  |  Servidor: $($live.RamGb) GB" -ForegroundColor DarkGray
+    Write-Host "--------------------------------------------------------------------------" -ForegroundColor DarkGray
     Write-Host "  [↑/↓] Mover   [←/→] Cambiar valor   [Enter] Ejecutar   [Q/Esc] Salir" -ForegroundColor DarkGray
-    Write-Host "----------------------------------------------------------------------" -ForegroundColor DarkGray
+    Write-Host "--------------------------------------------------------------------------" -ForegroundColor DarkGray
     Write-Host ""
 
     $startLabel = if ($live.Running) { "Reiniciar servidor con la configuracion actual" } else { "Iniciar servidor" }
     $kvDisplay  = if ($eff.KvSelected -eq "auto") { "auto -> $($eff.KvEffective)" } else { $eff.KvSelected }
     $hostDisplay = if ($eff.Host -eq "0.0.0.0") { "0.0.0.0 (WSL2 / LAN + localhost)" } else { "127.0.0.1 (solo este PC)" }
-    $mtpDisplay = if ($eff.Mtp) { "Activado (~37 tok/s)" } else { "Desactivado (~33 tok/s)" }
+    $mtpDisplay = if ($eff.Mtp) { "Activado (~35-38 tok/s)" } else { "Desactivado (~33 tok/s)" }
 
     $items = @(
         @{ Text = "▶  $startLabel";                                                       Hint = "" }
         @{ Text = "■  Detener servidor por completo";                                     Hint = "" }
-        @{ Text = "   Contexto         : ◄ $($eff.ContextLabel) ($($eff.ContextTokens) tok) ►"; Hint = "Enter = personalizado" }
+        @{ Text = "   Modelo           : ◄ $mText ►";                                     Hint = "$($InstalledModels.Count) disp." }
+        @{ Text = "   Contexto         : ◄ $($eff.ContextLabel) ($($eff.ContextTokens) tok) ►"; Hint = "Enter=custom" }
         @{ Text = "   KV Cache         : ◄ $kvDisplay ►";                                 Hint = "-ncmoe $($eff.CpuMoe)" }
         @{ Text = "   Acceso red       : ◄ $hostDisplay ►";                               Hint = "" }
-        @{ Text = "   Puerto           : ◄ $($eff.Port) ►";                               Hint = "Enter = editar" }
+        @{ Text = "   Puerto           : ◄ $($eff.Port) ►";                               Hint = "Enter=editar" }
         @{ Text = "   Aceleracion MTP  : ◄ $mtpDisplay ►";                                Hint = "" }
+        @{ Text = "⚡ Probar inferencia ahora (verificar respuesta y tok/s)";             Hint = "" }
         @{ Text = "   Abrir Chat Web en el navegador ($($live.Url))";                     Hint = "" }
         @{ Text = "   Ver ultimos logs del servidor";                                     Hint = "" }
-        @{ Text = "   Actualizar estado / VRAM";                                          Hint = "" }
+        @{ Text = "   Actualizar estado / GPU / VRAM / RAM";                              Hint = "" }
         @{ Text = "   Salir del panel (el servidor sigue en segundo plano si corre)";     Hint = "" }
     )
 
@@ -358,9 +469,9 @@ function Draw-Menu {
         $line = $items[$i].Text
         if ($items[$i].Hint -ne "") { $line += "  [$($items[$i].Hint)]" }
         if ($i -eq $selected) {
-            Write-Host ("  > " + $line.PadRight(66)) -BackgroundColor DarkCyan -ForegroundColor White
+            Write-Host ("  > " + $line.PadRight(70)) -BackgroundColor DarkCyan -ForegroundColor White
         } else {
-            $fg = if ($i -eq 0) { "Green" } elseif ($i -eq 1) { "Red" } else { "Gray" }
+            $fg = if ($i -eq 0) { "Green" } elseif ($i -eq 1) { "Red" } elseif ($i -eq 8) { "Cyan" } else { "Gray" }
             Write-Host ("    " + $line) -ForegroundColor $fg
         }
     }
@@ -371,7 +482,7 @@ function Draw-Menu {
     }
 }
 
-$totalItems = 11
+$totalItems = 13
 while ($true) {
     Draw-Menu
     $key = [Console]::ReadKey($true)
@@ -381,20 +492,22 @@ while ($true) {
         "DownArrow" { $selected = ($selected + 1) % $totalItems; $lastMsg = "" }
         "LeftArrow" {
             switch ($selected) {
-                2 { $Cfg.CustomCtx = ""; $Cfg.ContextIdx = ($Cfg.ContextIdx - 1 + $Cfg.ContextList.Count) % $Cfg.ContextList.Count }
-                3 { $Cfg.KvIdx   = ($Cfg.KvIdx - 1 + $Cfg.KvList.Count) % $Cfg.KvList.Count }
-                4 { $Cfg.HostIdx = ($Cfg.HostIdx - 1 + $Cfg.HostList.Count) % $Cfg.HostList.Count }
-                5 { if ($Cfg.Port -gt 1024) { $Cfg.Port-- } }
-                6 { $Cfg.Mtp = -not $Cfg.Mtp }
+                2 { if ($InstalledModels.Count -gt 0) { $Cfg.ModelIdx = ($Cfg.ModelIdx - 1 + $InstalledModels.Count) % $InstalledModels.Count } }
+                3 { $Cfg.CustomCtx = ""; $Cfg.ContextIdx = ($Cfg.ContextIdx - 1 + $Cfg.ContextList.Count) % $Cfg.ContextList.Count }
+                4 { $Cfg.KvIdx   = ($Cfg.KvIdx - 1 + $Cfg.KvList.Count) % $Cfg.KvList.Count }
+                5 { $Cfg.HostIdx = ($Cfg.HostIdx - 1 + $Cfg.HostList.Count) % $Cfg.HostList.Count }
+                6 { if ($Cfg.Port -gt 1024) { $Cfg.Port-- } }
+                7 { $Cfg.Mtp = -not $Cfg.Mtp }
             }
         }
         "RightArrow" {
             switch ($selected) {
-                2 { $Cfg.CustomCtx = ""; $Cfg.ContextIdx = ($Cfg.ContextIdx + 1) % $Cfg.ContextList.Count }
-                3 { $Cfg.KvIdx   = ($Cfg.KvIdx + 1) % $Cfg.KvList.Count }
-                4 { $Cfg.HostIdx = ($Cfg.HostIdx + 1) % $Cfg.HostList.Count }
-                5 { if ($Cfg.Port -lt 65535) { $Cfg.Port++ } }
-                6 { $Cfg.Mtp = -not $Cfg.Mtp }
+                2 { if ($InstalledModels.Count -gt 0) { $Cfg.ModelIdx = ($Cfg.ModelIdx + 1) % $InstalledModels.Count } }
+                3 { $Cfg.CustomCtx = ""; $Cfg.ContextIdx = ($Cfg.ContextIdx + 1) % $Cfg.ContextList.Count }
+                4 { $Cfg.KvIdx   = ($Cfg.KvIdx + 1) % $Cfg.KvList.Count }
+                5 { $Cfg.HostIdx = ($Cfg.HostIdx + 1) % $Cfg.HostList.Count }
+                6 { if ($Cfg.Port -lt 65535) { $Cfg.Port++ } }
+                7 { $Cfg.Mtp = -not $Cfg.Mtp }
             }
         }
         "Escape" { break }
@@ -405,17 +518,18 @@ while ($true) {
                     $ok = Start-Server
                     $live = Get-LiveStatus
                     if ($ok) { $lastMsg = "Servidor listo en $($live.Url)/v1"; $lastMsgColor = "Green" }
-                    else     { $lastMsg = "Error al iniciar. Revisa los logs (opcion 9)."; $lastMsgColor = "Red" }
+                    else     { $lastMsg = "Error al iniciar. Revisa los logs."; $lastMsgColor = "Red" }
                 }
                 1 {
                     $ok = Stop-Server
                     $live = Get-LiveStatus
-                    $lastMsg = if ($ok) { "Servidor detenido por completo. VRAM liberada ($($live.Vram))." } else { "Error al detener." }
+                    $lastMsg = if ($ok) { "Servidor detenido por completo. VRAM: $($live.Hw.Vram)" } else { "Error al detener." }
                     $lastMsgColor = if ($ok) { "Green" } else { "Red" }
                 }
-                2 {
+                2 { if ($InstalledModels.Count -gt 0) { $Cfg.ModelIdx = ($Cfg.ModelIdx + 1) % $InstalledModels.Count } }
+                3 {
                     Write-Host ""
-                    $inp = Read-Host "  Escribe el contexto deseado (ej. 96k, 160k, 256k, 200000)"
+                    $inp = Read-Host "  Escribe el contexto deseado (ej. 96k, 128k, 256k, 200000)"
                     if ($inp -and $inp.Trim() -ne "") {
                         try {
                             [void](Parse-ContextTokens $inp)
@@ -428,9 +542,9 @@ while ($true) {
                         }
                     }
                 }
-                3 { $Cfg.KvIdx   = ($Cfg.KvIdx + 1) % $Cfg.KvList.Count }
-                4 { $Cfg.HostIdx = ($Cfg.HostIdx + 1) % $Cfg.HostList.Count }
-                5 {
+                4 { $Cfg.KvIdx   = ($Cfg.KvIdx + 1) % $Cfg.KvList.Count }
+                5 { $Cfg.HostIdx = ($Cfg.HostIdx + 1) % $Cfg.HostList.Count }
+                6 {
                     Write-Host ""
                     $inp = Read-Host "  Nuevo puerto (1024-65535)"
                     $pNum = 0
@@ -443,8 +557,21 @@ while ($true) {
                         $lastMsgColor = "Red"
                     }
                 }
-                6 { $Cfg.Mtp = -not $Cfg.Mtp }
-                7 {
+                7 { $Cfg.Mtp = -not $Cfg.Mtp }
+                8 {
+                    if ($live.Running) {
+                        Write-Host ""
+                        Write-Host "  Enviando prueba de inferencia a $($live.Url)/v1..." -ForegroundColor Cyan
+                        $res = Test-Inference $live.Url
+                        $live = Get-LiveStatus
+                        $lastMsg = "Prueba: $res"
+                        $lastMsgColor = if ($res.StartsWith("OK")) { "Green" } else { "Red" }
+                    } else {
+                        $lastMsg = "Primero inicia el servidor (opcion 1)."
+                        $lastMsgColor = "Yellow"
+                    }
+                }
+                9 {
                     if ($live.Running) {
                         Start-Process $live.Url
                         $lastMsg = "Abriendo $($live.Url) en el navegador..."
@@ -454,7 +581,7 @@ while ($true) {
                         $lastMsgColor = "Yellow"
                     }
                 }
-                8 {
+                10 {
                     Clear-Host
                     Write-Host "=== ULTIMAS 40 LINEAS DE LOG ($LogErr) ===" -ForegroundColor Cyan
                     if (Test-Path $LogErr) { Get-Content $LogErr -Tail 40 } else { Write-Host "(Sin logs todavia)" -ForegroundColor Yellow }
@@ -462,12 +589,13 @@ while ($true) {
                     Write-Host "Pulsa cualquier tecla para volver al menu..." -ForegroundColor DarkGray
                     [void][Console]::ReadKey($true)
                 }
-                9 {
+                11 {
+                    $InstalledModels = @(Get-InstalledModels)
                     $live = Get-LiveStatus
-                    $lastMsg = "Estado actualizado."
+                    $lastMsg = "Estado y telemetria actualizados."
                     $lastMsgColor = "DarkGray"
                 }
-                10 { return }
+                12 { return }
             }
         }
     }
