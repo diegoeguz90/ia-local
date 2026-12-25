@@ -52,3 +52,14 @@ Registro cronológico de arquitectura, benchmarks reales, incidencias resueltas 
 - **Publicación:**
   - Commit inicial: `b5870db` en `https://github.com/diegoeguz90/ia-local` (rama `main`, 11 archivos fuente).
   - GitHub Release: `v1.0.0` (`https://github.com/diegoeguz90/ia-local/releases/tag/v1.0.0`) con `IA-Local-Setup-1.0.0.exe` adjunto.
+
+---
+
+## 2026-12-24 — v1.1.0 (Separación de Instalador Wizard y Panel + Selector Q2/Q3 en CLI)
+
+- **Independización del Asistente de Instalación:** creado `installer/wizard.html` (`/wizard`, lanzado con `IALocal.exe --wizard` al terminar Inno Setup y desde el acceso directo de Menú Inicio) con stepper visual `1. Hardware -> 2. llama.cpp CUDA -> 3. Modelos GGUF -> 4. Conectar y Lanzar` (permite lanzar el Panel Visual o la consola `qwen4.bat`).
+- **Panel de Control limpio (`panel/index.html`):** eliminadas las pestañas mezcladas; añadido banner de estado operativo visible (`● OPERATIVO` / `○ DETENIDO`), botón `⚡ Probar modelo` (`/api/test`) y accesos discretos a `⚙ Instalador / Modelos` y `⌨ Consola qwen4`.
+- **Detección mejorada:** `IALocal.exe` resuelve automáticamente `RootDir` (propia carpeta, carpeta padre o CWD) y detecta procesos `llama-server.exe` lanzados desde `qwen4.bat`.
+- **CLI `qwen4.bat`:** selector interactivo de modelos `Q2 (UD-IQ2_XS)` / `Q3 (UD-IQ3_XXS)` con auto-calibración `-ncmoe`, telemetría GPU/Temp/VRAM/CPU/RAM y prueba rápida de inferencia.
+- **Instalador generado:** `dist/IA-Local-Setup-1.1.0.exe` (29.42 MB).
+

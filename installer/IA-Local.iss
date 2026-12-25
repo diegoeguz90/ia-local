@@ -37,9 +37,11 @@ Source: "..\qwen4.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\IA Local"; Filename: "{app}\IALocal.exe"
+Name: "{group}\IA Local (Panel de Control)"; Filename: "{app}\IALocal.exe"
+Name: "{group}\IA Local (Asistente de Instalación)"; Filename: "{app}\IALocal.exe"; Parameters: "--wizard"
+Name: "{group}\IA Local (Consola qwen4)"; Filename: "{app}\qwen4.bat"
 Name: "{group}\Desinstalar IA Local"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\IA Local"; Filename: "{app}\IALocal.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\IALocal.exe"; Description: "Abrir IA Local (Asistente de instalación y Panel de Control)"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\IALocal.exe"; Parameters: "--wizard"; Description: "Abrir Asistente de Instalación paso a paso (llama.cpp + modelos)"; Flags: nowait postinstall skipifsilent

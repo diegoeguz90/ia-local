@@ -14,5 +14,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="..\..\panel\index.html" LogicalName="IALocal.index.html" />
+    <EmbeddedResource Include="..\..\installer\wizard.html" LogicalName="IALocal.wizard.html" />
   </ItemGroup>
 </Project>

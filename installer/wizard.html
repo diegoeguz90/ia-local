@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>IA Local · Asistente de Instalación</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --card: #131722;
+      --card-2: #191f2e;
+      --border: #252d40;
+      --text: #e6ecf5;
+      --muted: #8a95ad;
+      --accent: #4ade80;
+      --accent-2: #38bdf8;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: #0a0c10; }
+    ::-webkit-scrollbar-thumb { background: #283146; border-radius: 99px; }
+
+    .wrap { max-width: 820px; margin: 0 auto; padding: 24px 22px 32px; display: flex; flex-direction: column; min-height: 100%; }
+    header { margin-bottom: 20px; }
+    h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+    .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+
+    /* Stepper horizontal */
+    .stepper {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      margin-bottom: 18px;
+    }
+    .st-item {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 11px; display: flex; align-items: center; gap: 8px; cursor: pointer; transition: .15s;
+    }
+    .st-item.active { border-color: var(--accent-2); background: rgba(56,189,248,0.08); }
+    .st-item.done { border-color: rgba(74,222,128,0.35); }
+    .st-num {
+      width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 700; background: var(--card-2); color: var(--muted);
+    }
+    .st-item.active .st-num { background: var(--accent-2); color: #041926; }
+    .st-item.done .st-num { background: var(--accent); color: #052010; }
+    .st-lbl { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .panel {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px 22px; flex: 1;
+    }
+    .step-pane { display: none; }
+    .step-pane.active { display: block; }
+    h2 { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+    .lead { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+
+    .req-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 680px) { .req-grid { grid-template-columns: 1fr; } .stepper { grid-template-columns: repeat(2, 1fr); } }
+    .req-box { background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .req-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: 600; font-size: 13px; }
+    .req-det { font-size: 12.5px; }
+    .req-min { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 6px;
+      background: #0d111a; border: 1px solid var(--border); color: var(--accent-2);
+      white-space: nowrap; font-family: ui-monospace, Consolas, monospace;
+    }
+    .badge.ok { color: var(--accent); border-color: rgba(74,222,128,0.35); }
+    .badge.warn { color: var(--warn); border-color: rgba(251,191,36,0.35); }
+    .badge.fail { color: var(--danger); border-color: rgba(248,113,113,0.35); }
+
+    .model-list { display: flex; flex-direction: column; gap: 10px; }
+    .model-card {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      padding: 13px 15px; border-radius: 10px;
+      background: var(--card-2); border: 1px solid var(--border);
+    }
+    .model-name { font-weight: 600; font-size: 14px; }
+    .model-hint { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+    .progress-box {
+      margin-top: 14px; padding: 13px 15px; border-radius: 10px;
+      background: #0d111a; border: 1px solid var(--border); display: none;
+    }
+    .progress-box.open { display: block; }
+    .prog-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; }
+    .bar { height: 7px; background: #07090d; border-radius: 99px; overflow: hidden; }
+    .bar > div { height: 100%; border-radius: 99px; transition: width .35s ease; background: var(--accent-2); }
+    .bar.green > div { background: var(--accent); }
+    .bar.danger > div { background: var(--danger); }
+
+    .note-box {
+      background: rgba(56,189,248,0.07); border: 1px solid rgba(56,189,248,0.28);
+      border-radius: 10px; padding: 11px 13px; font-size: 12.5px; color: #cde8f8; margin-top: 12px;
+    }
+    .code-snip {
+      background: #080a0f; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+      color: #cbd5e1; overflow-x: auto; margin-top: 10px; white-space: pre;
+    }
+
+    footer {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      margin-top: 16px; flex-wrap: wrap;
+    }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      border: 0; border-radius: 9px; padding: 9px 16px; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: .15s; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #052010; }
+    .btn-blue { background: var(--accent-2); color: #041926; }
+    .btn-danger { background: rgba(248,113,113,0.14); color: var(--danger); border: 1px solid rgba(248,113,113,0.35); }
+    .btn-ghost { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:hover:not(:disabled) { border-color: #3d4b69; }
+    .toast { font-size: 12.5px; color: var(--accent-2); }
+    .toast.err { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Asistente de Instalación · IA Local (Qwen4-35B-A3B)</h1>
+      <div class="sub">Guía paso a paso para preparar el motor CUDA, descargar modelos y conectar tus herramientas.</div>
+    </header>
+
+    <div class="stepper">
+      <div class="st-item active" data-step="0"><span id="sn0" class="st-num">1</span><span class="st-lbl">Hardware</span></div>
+      <div class="st-item" data-step="1"><span id="sn1" class="st-num">2</span><span class="st-lbl">llama.cpp CUDA</span></div>
+      <div class="st-item" data-step="2"><span id="sn2" class="st-num">3</span><span class="st-lbl">Modelos GGUF</span></div>
+      <div class="st-item" data-step="3"><span id="sn3" class="st-num">4</span><span class="st-lbl">Conectar y Lanzar</span></div>
+    </div>
+
+    <main class="panel">
+      <!-- PASO 1 -->
+      <section id="pane0" class="step-pane active">
+        <h2>1. Verificación de Hardware</h2>
+        <p class="lead">Comprobamos si tu equipo cumple los requisitos recomendados para ejecutar modelos MoE 35B de forma fluida: <strong>GPU NVIDIA ≥ 8 GB VRAM</strong>, <strong>32 GB RAM</strong> (16 GB mínimo con 2-bit) y <strong>≥ 30 GB libres en SSD</strong>.</p>
+        <div id="reqGrid" class="req-grid"><div class="sub">Analizando hardware...</div></div>
+        <div id="hwAdvice" class="note-box">Detectando perfil óptimo para tu equipo...</div>
+      </section>
+
+      <!-- PASO 2 -->
+      <section id="pane1" class="step-pane">
+        <h2>2. Motor de Inferencia (llama.cpp CUDA)</h2>
+        <p class="lead">Descarga e instala automáticamente la última versión oficial de <code>ggml-org/llama.cpp</code> compatible con tu driver NVIDIA CUDA en <code>bin/llama-cpp/</code> (~600 MB).</p>
+        <div class="model-card">
+          <div>
+            <div class="model-name">llama.cpp Windows x64 CUDA + cuDART</div>
+            <div id="llamaStatusDesc" class="model-hint">Verificando instalación...</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span id="llamaBadge" class="badge">...</span>
+            <button id="btnInstallLlama" class="btn-blue">⬇ Descargar e instalar</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PASO 3 -->
+      <section id="pane2" class="step-pane">
+        <h2>3. Descarga de Modelos (Qwen4-35B-A3B)</h2>
+        <p class="lead">Instala al menos un modelo. Si descargas ambos, la tabla Engram de <strong>10.7 GB</strong> se comparte mediante <em>HardLink</em> NTFS sin ocupar espacio doble. Puedes cancelar y reanudar cuando quieras.</p>
+        <div id="catalogList" class="model-list"></div>
+      </section>
+
+      <!-- PASO 4 -->
+      <section id="pane3" class="step-pane">
+        <h2>4. Conectar Agentes y Lanzar Frontend</h2>
+        <p class="lead">Tu instalación está lista. Opcionalmente puedes dejar configurado <strong>OpenCode v2</strong> con un clic y luego abrir el Panel de Control o la consola <code>qwen4.bat</code>.</p>
+        <div class="model-card" style="margin-bottom:12px;">
+          <div>
+            <div class="model-name">OpenCode v2 (configuración global automática)</div>
+            <div class="model-hint">Crea <code>%USERPROFILE%\.config\opencode\opencode.json</code> apuntando a <code>http://127.0.0.1:8080/v1</code></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span id="ocBadge" class="badge">Opcional</span>
+            <button id="btnSetupOC" class="btn-ghost">⚙ Configurar OpenCode</button>
+          </div>
+        </div>
+        <div class="code-snip"># Hermes Agent / Cline / Roo Code / OpenAI SDK:
+base_url: http://127.0.0.1:8080/v1
+model:    qwen4-35b-a3b
+api_key:  local</div>
+        <div class="btn-group" style="margin-top:16px;">
+          <button id="btnLaunchPanel" class="btn-primary">🚀 Lanzar Panel Visual</button>
+          <button id="btnLaunchCli" class="btn-ghost">⌨ Abrir Consola (qwen4.bat)</button>
+        </div>
+      </section>
+
+      <!-- Barra de progreso compartida -->
+      <div id="progressBox" class="progress-box">
+        <div class="prog-head">
+          <strong id="progStage">Preparando...</strong>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span id="progPct" style="font-family:monospace;">0%</span>
+            <button id="btnCancel" class="btn-danger" style="padding:4px 10px;font-size:11.5px;">Cancelar</button>
+          </div>
+        </div>
+        <div id="progBar" class="bar"><div style="width:0%"></div></div>
+        <div id="progDetail" class="sub" style="margin-top:6px;font-family:monospace;"></div>
+      </div>
+    </main>
+
+    <footer>
+      <span id="toast" class="toast"></span>
+      <div class="btn-group">
+        <button id="btnPrev" class="btn-ghost">← Anterior</button>
+        <button id="btnNext" class="btn-blue">Siguiente →</button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    let step = 0;
+    let preflight = null;
+    const $ = id => document.getElementById(id);
+
+    function setStep(n) {
+      step = Math.max(0, Math.min(3, n));
+      document.querySelectorAll(".step-pane").forEach((el, i) => el.classList.toggle("active", i === step));
+      document.querySelectorAll(".st-item").forEach((el, i) => el.classList.toggle("active", i === step));
+      $("btnPrev").disabled = step === 0;
+      $("btnNext").style.display = step === 3 ? "none" : "inline-flex";
+    }
+
+    document.querySelectorAll(".st-item").forEach(el => {
+      el.onclick = () => setStep(parseInt(el.dataset.step, 10));
+    });
+    $("btnPrev").onclick = () => setStep(step - 1);
+    $("btnNext").onclick = () => setStep(step + 1);
+
+    async function refreshPreflight() {
+      try {
+        const r = await fetch("/api/preflight");
+        const p = await r.json();
+        preflight = p;
+        const c = p.checks;
+        const badgeTxt = s => s === "ok" ? "OK" : (s === "warn" ? "Atención" : "Insuficiente");
+
+        $("reqGrid").innerHTML = [
+          { title: "GPU / VRAM", data: c.gpu },
+          { title: "RAM / CPU", data: c.ram },
+          { title: "Almacenamiento", data: c.disk },
+        ].map(x => `
+          <div class="req-box">
+            <div class="req-top"><span>${x.title}</span><span class="badge ${x.data.status}">${badgeTxt(x.data.status)}</span></div>
+            <div class="req-det">${x.data.detected}</div>
+            <div class="req-min">Req: ${x.data.required}</div>
+          </div>
+        `).join("");
+
+        if (!c.gpu.ok) {
+          $("hwAdvice").textContent = "Advertencia: No se detectó una GPU NVIDIA de ≥ 8 GB VRAM. Puedes continuar, pero el rendimiento en CPU será limitado.";
+        } else if (c.ram.status === "warn") {
+          $("hwAdvice").textContent = "Equipo compatible en modo ligero: tu RAM es inferior a 32 GB, así que en el Paso 3 elige la variante UD-IQ2_XS (2-bit).";
+        } else {
+          $("hwAdvice").textContent = "Hardware óptimo detectado: puedes instalar UD-IQ3_XXS (3-bit, máxima calidad) y/o UD-IQ2_XS (2-bit, más ligero) con contextos de hasta 256K.";
+        }
+
+        // Stepper badges
+        document.querySelectorAll(".st-item")[0].classList.toggle("done", c.gpu.ok && c.ram.status !== "fail");
+        document.querySelectorAll(".st-item")[1].classList.toggle("done", p.llama_installed);
+        document.querySelectorAll(".st-item")[2].classList.toggle("done", p.models_count > 0);
+        document.querySelectorAll(".st-item")[3].classList.toggle("done", p.ready);
+
+        // Paso 2
+        $("llamaBadge").textContent = p.llama_installed ? "✓ Instalado" : "Pendiente";
+        $("llamaBadge").className = "badge " + (p.llama_installed ? "ok" : "warn");
+        $("llamaStatusDesc").textContent = p.llama_installed
+          ? `Motor CUDA listo en bin/llama-cpp/ (driver CUDA ${p.cuda_version || "?"}).`
+          : `Driver detectado: CUDA ${p.cuda_version || "12.4"}. Haz clic para descargar e instalar.`;
+        $("btnInstallLlama").textContent = p.llama_installed ? "↻ Actualizar llama.cpp" : "⬇ Descargar e instalar";
+
+        // Paso 3
+        $("catalogList").innerHTML = (p.catalog || []).map(m => {
+          const share = m.engram_shared ? " · Engram compartido (ahorra 10.7 GB)" : "";
+          const action = m.installed
+            ? `<span class="badge ok">✓ Instalado (${m.size_gb} GB)</span>`
+            : `<button class="btn-blue btn-dl" data-id="${m.id}">⬇ Descargar (${m.download_gb} GB)</button>`;
+          return `
+            <div class="model-card">
+              <div>
+                <div class="model-name">${m.label} ${m.recommended ? '<span class="badge ok" style="margin-left:6px;">Recomendado 32 GB RAM</span>' : ''}</div>
+                <div class="model-hint">${m.hint}${share}</div>
+              </div>
+              ${action}
+            </div>`;
+        }).join("");
+
+        document.querySelectorAll(".btn-dl").forEach(btn => {
+          btn.onclick = async () => {
+            const res = await fetch("/api/install/model", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ model_id: btn.dataset.id }),
+            });
+            const d = await res.json();
+            if (!d.ok) $("toast").textContent = d.error || "No se pudo iniciar la descarga";
+            pollProgress();
+          };
+        });
+
+        // Paso 4
+        $("ocBadge").textContent = p.opencode_configured ? "✓ Configurado" : "Opcional";
+        $("ocBadge").className = "badge " + (p.opencode_configured ? "ok" : "");
+        $("btnLaunchPanel").disabled = !p.ready;
+      } catch {}
+    }
+
+    async function pollProgress() {
+      try {
+        const r = await fetch("/api/install/progress");
+        const inst = await r.json();
+        const box = $("progressBox");
+        if (!inst.active && !inst.done && !inst.error) {
+          box.classList.remove("open");
+          return;
+        }
+        box.classList.add("open");
+        $("progStage").textContent = inst.error ? `Error: ${inst.error}` : (inst.stage || "Procesando...");
+        $("progPct").textContent = `${Math.round(inst.progress_pct || 0)}%`;
+        $("progDetail").textContent = inst.detail || "";
+        $("btnCancel").style.display = inst.active ? "inline-flex" : "none";
+        const bar = $("progBar");
+        bar.firstElementChild.style.width = `${Math.min(100, inst.progress_pct || 0)}%`;
+        bar.className = "bar " + (inst.error ? "danger" : (inst.done ? "green" : ""));
+        $("btnInstallLlama").disabled = !!inst.active;
+        document.querySelectorAll(".btn-dl").forEach(b => b.disabled = !!inst.active);
+        if (inst.done) refreshPreflight();
+      } catch {}
+    }
+
+    $("btnInstallLlama").onclick = async () => {
+      const res = await fetch("/api/install/llama", { method: "POST" });
+      const d = await res.json();
+      if (!d.ok) $("toast").textContent = d.error || "No se pudo iniciar";
+      pollProgress();
+    };
+    $("btnCancel").onclick = async () => {
+      await fetch("/api/install/cancel", { method: "POST" });
+      pollProgress();
+    };
+    $("btnSetupOC").onclick = async () => {
+      const res = await fetch("/api/setup/opencode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ port: 8080 }),
+      });
+      const d = await res.json();
+      $("toast").textContent = d.ok ? `OpenCode configurado en ${d.path}` : "Error configurando OpenCode";
+      refreshPreflight();
+    };
+    $("btnLaunchPanel").onclick = () => { window.location.href = "/"; };
+    $("btnLaunchCli").onclick = async () => {
+      await fetch("/api/launch/cli", { method: "POST" });
+      $("toast").textContent = "Abriendo consola qwen4.bat...";
+    };
+
+    refreshPreflight();
+    pollProgress();
+    setInterval(pollProgress, 1200);
+  </script>
+</body>
+</html>

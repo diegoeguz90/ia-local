@@ -27,10 +27,11 @@ d:\antigravity\ia-local\
 │       ├── IALocal.csproj            # Proyecto .NET 8 WinExe (embebe panel/index.html + AppIcon.ico)
 │       └── Program.cs                # Host HTTP nativo (127.0.0.1:8787), telemetría, instalador y gestor de llama-server
 ├── panel/
-│   ├── index.html                    # ÚNICA fuente de verdad de la UI (Panel de Control + Asistente 4 pasos)
+│   ├── index.html                    # UI pura del Panel de Control (embebida en IALocal.exe)
 │   └── server.py                     # Backend equivalente en Python 3 stdlib (para desarrollo/uso sin compilar)
 ├── installer/
-│   └── IA-Local.iss                  # Script Inno Setup 6 (AppId GUID fijo, actualización in-place, sin UAC)
+│   ├── IA-Local.iss                  # Script Inno Setup 6 (AppId GUID fijo, actualización in-place, sin UAC)
+│   └── wizard.html                   # UI independiente del Asistente paso a paso 1->2->3->4 (--wizard / /wizard)
 ├── build-installer.ps1               # Pipeline: dotnet publish single-file -> ISCC.exe -> dist/IA-Local-Setup-x.y.z.exe
 ├── panel.bat                         # Lanzador rápido vía Python (entorno de desarrollo)
 ├── qwen4.bat                         # Controlador CLI/TUI híbrido BAT+PowerShell navegable con teclado

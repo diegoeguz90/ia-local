@@ -92,25 +92,28 @@ internal static class Program
         Http.DefaultRequestHeaders.UserAgent.ParseAdd("IA-Local-Panel/1.0");
         int port = 8787;
         bool noBrowser = args.Any(a => a.Equals("--no-browser", StringComparison.OrdinalIgnoreCase));
+        bool wizardMode = args.Any(a => a.Equals("--wizard", StringComparison.OrdinalIgnoreCase));
         for (int i = 0; i < args.Length; i++)
         {
             if (int.TryParse(args[i], out int p) && p >= 1024 && p <= 65535) port = p;
         }
 
-        string url = $"http://127.0.0.1:{port}";
+        string baseUrl = $"http://127.0.0.1:{port}";
+        string targetUrl = wizardMode ? $"{baseUrl}/wizard" : baseUrl;
+        string winSize = wizardMode ? "860,720" : "1040,780";
 
-        // Si ya hay una instancia corriendo, solo abrimos la ventana del panel y salimos
-        if (await IsPanelAliveAsync(url))
+        // Si ya hay una instancia corriendo, solo abrimos la ventana del panel/wizard y salimos
+        if (await IsPanelAliveAsync(baseUrl))
         {
-            if (!noBrowser) OpenAppWindow(url);
+            if (!noBrowser) OpenAppWindow(targetUrl, winSize);
             return;
         }
 
         using var listener = new HttpListener();
-        listener.Prefixes.Add($"{url}/");
+        listener.Prefixes.Add($"{baseUrl}/");
         listener.Start();
 
-        if (!noBrowser) OpenAppWindow(url);
+        if (!noBrowser) OpenAppWindow(targetUrl, winSize);
 
         while (listener.IsListening)
         {
@@ -134,7 +137,7 @@ internal static class Program
         catch { return false; }
     }
 
-    private static void OpenAppWindow(string url)
+    private static void OpenAppWindow(string url, string windowSize = "1040,780")
     {
         string[] edgePaths =
         {
@@ -149,7 +152,7 @@ internal static class Program
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = edge,
-                    Arguments = $"--app={url} --window-size=1040,780",
+                    Arguments = $"--app={url} --window-size={windowSize}",
                     UseShellExecute = true
                 });
             }
@@ -172,7 +175,14 @@ internal static class Program
             {
                 if (path == "/")
                 {
-                    byte[] html = LoadEmbeddedHtml();
+                    byte[] html = LoadEmbeddedHtml("panel", "index.html", "IALocal.index.html");
+                    resp.ContentType = "text/html; charset=utf-8";
+                    resp.ContentLength64 = html.Length;
+                    await resp.OutputStream.WriteAsync(html);
+                }
+                else if (path == "/wizard")
+                {
+                    byte[] html = LoadEmbeddedHtml("installer", "wizard.html", "IALocal.wizard.html");
                     resp.ContentType = "text/html; charset=utf-8";
                     resp.ContentLength64 = html.Length;
                     await resp.OutputStream.WriteAsync(html);
@@ -289,6 +299,20 @@ internal static class Program
                     int p = body["port"]?.GetValue<int>() ?? 8080;
                     await SendJsonAsync(resp, ConfigureOpenCode(p));
                 }
+                else if (path == "/api/launch/cli")
+                {
+                    string bat = Path.Combine(RootDir, "qwen4.bat");
+                    if (File.Exists(bat))
+                    {
+                        Process.Start(new ProcessStartInfo { FileName = "cmd.exe", Arguments = $"/c start \"\" \"{bat}\"", UseShellExecute = true });
+                        await SendJsonAsync(resp, new JsonObject { ["ok"] = true });
+                    }
+                    else
+                    {
+                        resp.StatusCode = 404;
+                        await SendJsonAsync(resp, new JsonObject { ["ok"] = false, ["error"] = "No se encontró qwen4.bat" });
+                    }
+                }
                 else if (path == "/api/test")
                 {
                     var st = await GetServerStatusAsync();
@@ -346,11 +370,11 @@ internal static class Program
         }
     }
 
-    private static byte[] LoadEmbeddedHtml()
+    private static byte[] LoadEmbeddedHtml(string folder, string fileName, string resourceName)
     {
-        string localFile = Path.Combine(RootDir, "panel", "index.html");
+        string localFile = Path.Combine(RootDir, folder, fileName);
         if (File.Exists(localFile)) return File.ReadAllBytes(localFile);
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("IALocal.index.html");
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName);
         if (stream == null) return Encoding.UTF8.GetBytes("<h1>UI no encontrada</h1>");
         using var ms = new MemoryStream();
         stream.CopyTo(ms);

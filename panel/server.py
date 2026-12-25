@@ -22,6 +22,7 @@ LOG_OUT = LOG_DIR / "server.out.log"
 LOG_ERR = LOG_DIR / "server.err.log"
 TMP_DIR = ROOT / "tmp"
 INDEX_HTML = Path(__file__).resolve().parent / "index.html"
+WIZARD_HTML = ROOT / "installer" / "wizard.html"
 
 PANEL_PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8787
 
@@ -738,6 +739,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+        elif self.path == "/wizard" or self.path.startswith("/wizard?"):
+            raw = WIZARD_HTML.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
         elif self.path == "/api/status":
             self._send_json({
                 "server": get_server_status(),
@@ -797,6 +805,13 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/setup/opencode":
             port = int(body.get("port", 8080))
             self._send_json(configure_opencode(port))
+        elif self.path == "/api/launch/cli":
+            bat = ROOT / "qwen4.bat"
+            if bat.exists():
+                subprocess.Popen(["cmd.exe", "/c", "start", "", str(bat)], shell=False)
+                self._send_json({"ok": True})
+            else:
+                self._send_json({"ok": False, "error": "No se encontró qwen4.bat"}, 404)
         elif self.path == "/api/test":
             st = get_server_status()
             if not st.get("running"):
