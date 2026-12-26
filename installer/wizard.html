@@ -288,14 +288,14 @@ api_key:  local</div>
 
         // Paso 3
         $("catalogList").innerHTML = (p.catalog || []).map(m => {
-          const share = m.engram_shared ? " · Engram compartido (ahorra 10.7 GB)" : "";
+          const share = m.engram_shared ? ` · Tabla compartida (ahorra ${m.engram_gb} GB)` : "";
           const action = m.installed
             ? `<span class="badge ok">✓ Instalado (${m.size_gb} GB)</span>`
             : `<button class="btn-blue btn-dl" data-id="${m.id}">⬇ Descargar (${m.download_gb} GB)</button>`;
           return `
             <div class="model-card">
               <div>
-                <div class="model-name">${m.label} ${m.recommended ? '<span class="badge ok" style="margin-left:6px;">Recomendado 32 GB RAM</span>' : ''}</div>
+                <div class="model-name">${m.label} ${m.recommended ? '<span class="badge ok" style="margin-left:6px;">Recomendado</span>' : ''}</div>
                 <div class="model-hint">${m.hint}${share}</div>
               </div>
               ${action}

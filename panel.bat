@@ -22,15 +22,15 @@ if %ERRORLEVEL% NEQ 0 (
     )
 )
 
-powershell -NoProfile -Command "try { Invoke-WebRequest -Uri '%URL%/api/status' -TimeoutSec 1 -UseBasicParsing | Out-Null; exit 0 } catch { exit 1 }"
+powershell -NoProfile -Command "try { Invoke-WebRequest -Uri '%URL%/' -TimeoutSec 1 -UseBasicParsing | Out-Null; exit 0 } catch { exit 1 }"
 if %ERRORLEVEL% NEQ 0 (
     where pythonw >nul 2>nul
     if %ERRORLEVEL% EQU 0 (
-        start "" /B pythonw "%~dp0panel\server.py" %PORT%
+        start "" pythonw "%~dp0panel\server.py" %PORT%
     ) else (
         start "" /B python "%~dp0panel\server.py" %PORT%
     )
-    powershell -NoProfile -Command "for ($i=0; $i -lt 25; $i++) { Start-Sleep -Milliseconds 200; try { Invoke-WebRequest -Uri '%URL%/api/status' -TimeoutSec 1 -UseBasicParsing | Out-Null; break } catch {} }"
+    powershell -NoProfile -Command "for ($i=0; $i -lt 30; $i++) { Start-Sleep -Milliseconds 200; try { Invoke-WebRequest -Uri '%URL%/' -TimeoutSec 1 -UseBasicParsing | Out-Null; break } catch {} }"
 )
 
 if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" (

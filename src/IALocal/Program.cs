@@ -29,24 +29,47 @@ internal static class Program
 
     private sealed record CatalogModel(
         string Id, string Label, string Bits, double SizeGb, double EngramGb,
-        int MinRamGb, bool Recommended, string Hint, string File1, string File2, string UrlBase);
+        int MinRamGb, bool Recommended, string Hint, string File1, string File2,
+        string Url1, string Url2, string EngramFamily);
 
     private static readonly Dictionary<string, CatalogModel> Catalog = new()
     {
+        ["Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS"] = new(
+            "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS", "Qwen4 35B-A3B · ISTA GSQ-RCO IQ3_XXS", "3.25-bit GSQ-RCO",
+            14.47, 20.27, 28, true,
+            "100.2% calidad del original BF16 (14.5 GB); recomendado para 8–16 GB VRAM y 32 GB RAM",
+            "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
+            "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00002-of-00002.gguf",
+            "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
+            "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
+            "ista-ngram"),
+        ["Qwen4-35B-A3B-GSQ-RCO-Q3_K"] = new(
+            "Qwen4-35B-A3B-GSQ-RCO-Q3_K", "Qwen4 35B-A3B · ISTA GSQ-RCO Q3_K", "3.50-bit GSQ-RCO (K)",
+            15.47, 20.27, 28, true,
+            "Escalar K puro (99.8% calidad): excelente en CPU AVX-512 (8 GB VRAM) y óptimo en 16–24 GB VRAM",
+            "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf",
+            "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00002-of-00002.gguf",
+            "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf",
+            "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
+            "ista-ngram"),
         ["Qwen4-35B-A3B-UD-IQ3_XXS"] = new(
-            "Qwen4-35B-A3B-UD-IQ3_XXS", "Qwen4 35B-A3B · UD-IQ3_XXS", "3-bit dinámico",
-            16.03, 10.73, 28, true,
-            "Máxima precisión en código y agentes (recomendado para 32 GB RAM)",
+            "Qwen4-35B-A3B-UD-IQ3_XXS", "Qwen4 35B-A3B · Unsloth UD-IQ3_XXS", "3-bit dinámico",
+            16.03, 10.73, 28, false,
+            "Alta precisión con descarga total más compacta (Engram IQ4_NL 10.7 GB)",
             "Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
             "Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
-            "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ3_XXS"),
+            "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+            "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+            "unsloth-iq4nl"),
         ["Qwen4-35B-A3B-UD-IQ2_XS"] = new(
-            "Qwen4-35B-A3B-UD-IQ2_XS", "Qwen4 35B-A3B · UD-IQ2_XS", "2-bit dinámico",
+            "Qwen4-35B-A3B-UD-IQ2_XS", "Qwen4 35B-A3B · Unsloth UD-IQ2_XS", "2-bit dinámico",
             12.06, 10.73, 15, false,
-            "Más ligero en RAM (~6 GB menos); ideal para 16 GB RAM o multitarea pesada",
+            "Solo para equipos con 16 GB RAM o consultas cortas (evitar en sesiones agénticas largas)",
             "Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
             "Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf",
-            "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ2_XS")
+            "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
+            "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf",
+            "unsloth-iq4nl")
     };
 
     private static readonly object InstallLock = new();
@@ -420,8 +443,8 @@ internal static class Program
 
     private static JsonArray ListModelsJson()
     {
-        var arr = new JsonArray();
-        if (!Directory.Exists(ModelsDir)) return arr;
+        var rawList = new List<JsonObject>();
+        if (!Directory.Exists(ModelsDir)) return new JsonArray();
         foreach (var dir in Directory.GetDirectories(ModelsDir).OrderBy(d => d))
         {
             string name = Path.GetFileName(dir);
@@ -435,25 +458,54 @@ internal static class Program
             if (cat != null && sizeGb < cat.SizeGb * 0.95) continue;
 
             bool is2Bit = name.Contains("IQ2", StringComparison.OrdinalIgnoreCase) || name.Contains("Q2", StringComparison.OrdinalIgnoreCase);
-            arr.Add(new JsonObject
+            rawList.Add(new JsonObject
             {
                 ["id"] = name,
                 ["label"] = cat?.Label ?? name.Replace("Qwen4-35B-A3B-", "Qwen4 35B-A3B · "),
                 ["path"] = files[0],
                 ["size_gb"] = sizeGb,
                 ["bits"] = cat?.Bits ?? (is2Bit ? "2-bit dinámico" : "3-bit dinámico"),
-                ["hint"] = cat?.Hint ?? (is2Bit ? "Más ligero en RAM" : "Mayor precisión")
+                ["hint"] = cat?.Hint ?? (is2Bit ? "Más ligero en RAM" : "Mayor precisión"),
+                ["recommended_for_hw"] = false,
+                ["hw_reason"] = ""
             });
         }
+
+        if (rawList.Count > 0)
+        {
+            var mem = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
+            GlobalMemoryStatusEx(ref mem);
+            double ramTot = mem.ullTotalPhys / 1073741824.0;
+            string[] pref = ramTot >= 26.0
+                ? new[] { "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS", "Qwen4-35B-A3B-GSQ-RCO-Q3_K", "Qwen4-35B-A3B-UD-IQ3_XXS", "Qwen4-35B-A3B-UD-IQ2_XS" }
+                : new[] { "Qwen4-35B-A3B-UD-IQ2_XS", "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS", "Qwen4-35B-A3B-UD-IQ3_XXS", "Qwen4-35B-A3B-GSQ-RCO-Q3_K" };
+            JsonObject? best = null;
+            foreach (var pid in pref)
+            {
+                best = rawList.FirstOrDefault(m => string.Equals(m["id"]?.GetValue<string>(), pid, StringComparison.OrdinalIgnoreCase));
+                if (best != null) break;
+            }
+            best ??= rawList[0];
+            best["recommended_for_hw"] = true;
+            best["hw_reason"] = ramTot >= 26.0
+                ? "Mejor equilibrio calidad/velocidad/RAM para tu hardware (agentes largos y uso diario)"
+                : "Recomendado para equipos con 16 GB RAM";
+            rawList = rawList.OrderByDescending(m => m["recommended_for_hw"]?.GetValue<bool>() == true).ToList();
+        }
+
+        var arr = new JsonArray();
+        foreach (var item in rawList) arr.Add(item);
         return arr;
     }
 
-    private static string? FindExistingEngram()
+    private static string? FindExistingEngram(string family = "unsloth-iq4nl")
     {
         if (!Directory.Exists(ModelsDir)) return null;
         foreach (var f in Directory.GetFiles(ModelsDir, "*-00002-of-00002.gguf", SearchOption.AllDirectories))
         {
-            if (new FileInfo(f).Length > 10_000_000_000L) return f;
+            long len = new FileInfo(f).Length;
+            if (family == "ista-ngram" && len >= 20_000_000_000L) return f;
+            if (family == "unsloth-iq4nl" && len >= 10_000_000_000L && len < 16_000_000_000L) return f;
         }
         return null;
     }
@@ -475,23 +527,29 @@ internal static class Program
             : kvSelected;
 
         bool is2Bit = modelId.Contains("IQ2", StringComparison.OrdinalIgnoreCase) || modelId.Contains("Q2", StringComparison.OrdinalIgnoreCase);
+        bool isIstaCompact = modelId.Contains("GSQ-RCO-IQ3_XXS", StringComparison.OrdinalIgnoreCase);
         int ncmoe;
         if (vramGb >= 22.0) ncmoe = is2Bit ? 0 : (ctxTokens >= 196608 ? 8 : 0);
-        else if (vramGb >= 15.0) ncmoe = is2Bit ? 16 : 22;
-        else if (vramGb >= 11.0) ncmoe = is2Bit ? 26 : 30;
+        else if (vramGb >= 15.0)
+        {
+            if (is2Bit) ncmoe = ctxTokens >= 196608 ? 6 : 0;
+            else if (isIstaCompact) ncmoe = ctxTokens >= 262144 ? 10 : (ctxTokens >= 131072 ? 6 : 3);
+            else ncmoe = ctxTokens >= 262144 ? 14 : (ctxTokens >= 131072 ? 10 : 6);
+        }
+        else if (vramGb >= 11.0) ncmoe = is2Bit ? 24 : (isIstaCompact ? 26 : 28);
         else if (is2Bit)
         {
-            if (ctxTokens >= 393216) ncmoe = 39;
-            else if (ctxTokens >= 196608) ncmoe = kvEff == "q4_0" ? 37 : 39;
-            else if (ctxTokens >= 131072) ncmoe = kvEff == "q4_0" ? 35 : 36;
-            else ncmoe = 33;
+            if (ctxTokens >= 393216) ncmoe = 40;
+            else if (ctxTokens >= 196608) ncmoe = kvEff == "q4_0" ? 39 : 40;
+            else if (ctxTokens >= 131072) ncmoe = kvEff == "q4_0" ? 36 : 37;
+            else ncmoe = 34;
         }
         else
         {
             if (ctxTokens >= 393216) ncmoe = 40;
-            else if (ctxTokens >= 196608) ncmoe = kvEff == "q4_0" ? 38 : 40;
-            else if (ctxTokens >= 131072) ncmoe = kvEff == "q4_0" ? 36 : 37;
-            else ncmoe = 35;
+            else if (ctxTokens >= 196608) ncmoe = kvEff == "q4_0" ? (isIstaCompact ? 39 : 40) : 40;
+            else if (ctxTokens >= 131072) ncmoe = kvEff == "q4_0" ? 36 : (isIstaCompact ? 37 : 38);
+            else ncmoe = isIstaCompact ? 35 : 36;
         }
         return (kvEff, ncmoe);
     }
@@ -643,11 +701,11 @@ internal static class Program
         bool ocReady = File.Exists(ocPath) && File.ReadAllText(ocPath).Contains("llama-local");
 
         var installedIds = models.Select(m => m?["id"]?.GetValue<string>() ?? "").ToHashSet();
-        bool hasEngram = FindExistingEngram() != null;
         var catArr = new JsonArray();
         foreach (var c in Catalog.Values)
         {
             bool inst = installedIds.Contains(c.Id);
+            bool hasEngram = FindExistingEngram(c.EngramFamily) != null;
             catArr.Add(new JsonObject
             {
                 ["id"] = c.Id,
@@ -884,6 +942,7 @@ internal static class Program
             ["started_at"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
         };
         File.WriteAllText(StateFile, state.ToJsonString(JsonPretty), Encoding.UTF8);
+        SyncOpenCodeIfConfigured(state);
         return new JsonObject { ["ok"] = true, ["state"] = state };
     }
 
@@ -1080,26 +1139,28 @@ internal static class Program
             string f1 = Path.Combine(mdir, cat.File1);
             string f2 = Path.Combine(mdir, cat.File2);
 
-            string? existingEngram = FindExistingEngram();
-            bool needEngram = !(File.Exists(f2) && new FileInfo(f2).Length > 10_000_000_000L);
+            long minEngramBytes = cat.EngramFamily == "ista-ngram" ? 20_000_000_000L : 10_000_000_000L;
+            string? existingEngram = FindExistingEngram(cat.EngramFamily);
+            bool needEngram = !(File.Exists(f2) && new FileInfo(f2).Length >= minEngramBytes);
             if (needEngram && existingEngram != null && !string.Equals(existingEngram, f2, StringComparison.OrdinalIgnoreCase))
             {
                 if (File.Exists(f2)) File.Delete(f2);
                 if (CreateHardLinkW(f2, existingEngram, IntPtr.Zero))
                 {
                     needEngram = false;
-                    SetInstall(detail: "Tabla Engram compartida por HardLink (0 GB extra).");
+                    SetInstall(detail: $"Tabla n-gram/Engram compartida por HardLink (ahorra {cat.EngramGb} GB).");
                 }
             }
 
-            double span1 = needEngram ? 60.0 : 95.0;
+            double span1 = needEngram ? 50.0 : 95.0;
             SetInstall(stage: $"Descargando pesos principales ({cat.SizeGb} GB)...");
-            await DownloadWithProgressAsync($"{cat.UrlBase}/{cat.File1}", f1, cat.File1, 2, span1);
+            await DownloadWithProgressAsync(cat.Url1, f1, cat.File1, 2, span1);
 
             if (needEngram)
             {
-                SetInstall(stage: $"Descargando tabla Engram IQ4_NL ({cat.EngramGb} GB)...");
-                await DownloadWithProgressAsync($"{cat.UrlBase}/{cat.File2}", f2, cat.File2, 62, 36);
+                string engramLabel = cat.EngramFamily == "ista-ngram" ? "n-gram Q8_0" : "Engram IQ4_NL";
+                SetInstall(stage: $"Descargando tabla {engramLabel} ({cat.EngramGb} GB)...");
+                await DownloadWithProgressAsync(cat.Url2, f2, cat.File2, 52, 46);
             }
 
             SetInstall(active: false, done: true, pct: 100, stage: $"{cat.Label} instalado.", detail: "Ya puedes seleccionarlo en el Panel de Control.");
@@ -1108,6 +1169,39 @@ internal static class Program
         {
             SetInstall(active: false, done: false, error: ex.Message, stage: "Error en descarga");
         }
+    }
+
+    private static void SyncOpenCodeIfConfigured(JsonObject state)
+    {
+        try
+        {
+            string cfgPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "opencode", "opencode.json");
+            if (!File.Exists(cfgPath)) return;
+            var root = JsonNode.Parse(File.ReadAllText(cfgPath, Encoding.UTF8)) as JsonObject;
+            var prov = root?["providers"]?["llama-local"] as JsonObject;
+            if (prov == null) return;
+
+            int port = state["port"]?.GetValue<int>() ?? 8080;
+            string alias = state["alias"]?.GetValue<string>() ?? "qwen4-35b-a3b";
+            int ctxTokens = state["context"]?.GetValue<int>() ?? 262144;
+            string ctxLabel = (state["ctx_label"]?.GetValue<string>() ?? $"{ctxTokens / 1024}K").ToUpperInvariant();
+            string quant = (state["model_id"]?.GetValue<string>() ?? "").Replace("Qwen4-35B-A3B-", "");
+            if (string.IsNullOrWhiteSpace(quant)) quant = "Local";
+            int outLim = Math.Min(32768, ctxTokens / 4);
+
+            if (prov["settings"] is JsonObject settings) settings["baseURL"] = $"http://127.0.0.1:{port}/v1";
+            if (prov["models"]?[alias] is JsonObject m)
+            {
+                m["name"] = $"Qwen4-35B-A3B · {quant} ({ctxLabel})";
+                if (m["limit"] is JsonObject lim)
+                {
+                    lim["context"] = ctxTokens;
+                    lim["output"] = outLim;
+                }
+            }
+            File.WriteAllText(cfgPath, root!.ToJsonString(JsonPretty) + "\n", Encoding.UTF8);
+        }
+        catch { }
     }
 
     private static JsonObject ConfigureOpenCode(int port)
@@ -1119,6 +1213,13 @@ internal static class Program
         {
             File.Copy(cfgPath, Path.Combine(cfgDir, $"opencode.backup-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}.json"), true);
         }
+
+        var st = GetSavedState();
+        int ctxTokens = st?["context"]?.GetValue<int>() ?? 262144;
+        string ctxLabel = (st?["ctx_label"]?.GetValue<string>() ?? "256K").ToUpperInvariant();
+        string quant = (st?["model_id"]?.GetValue<string>() ?? "").Replace("Qwen4-35B-A3B-", "");
+        if (string.IsNullOrWhiteSpace(quant)) quant = "Local";
+        int outLim = Math.Min(32768, ctxTokens / 4);
 
         var data = new JsonObject
         {
@@ -1138,10 +1239,10 @@ internal static class Program
                     {
                         ["qwen4-35b-a3b"] = new JsonObject
                         {
-                            ["name"] = "Qwen4-35B-A3B (Local 256K)",
+                            ["name"] = $"Qwen4-35B-A3B · {quant} ({ctxLabel})",
                             ["reasoning"] = true,
                             ["tool_call"] = true,
-                            ["limit"] = new JsonObject { ["context"] = 262144, ["output"] = 32768 }
+                            ["limit"] = new JsonObject { ["context"] = ctxTokens, ["output"] = outLim }
                         }
                     }
                 }

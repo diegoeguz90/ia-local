@@ -149,6 +149,17 @@
     .logs-box.open { display: block; }
     .toast { font-size: 12.5px; margin-left: auto; color: var(--accent-2); }
     .toast.err { color: var(--danger); }
+    .rec-pill {
+      display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 700; letter-spacing: .2px;
+      background: rgba(34,197,94,0.16); color: var(--accent); border: 1px solid rgba(34,197,94,0.38);
+      vertical-align: middle;
+    }
+    .hw-rec-note {
+      margin: -4px 0 10px 0; padding: 7px 10px; border-radius: 8px; font-size: 11.5px;
+      background: rgba(34,197,94,0.08); border: 1px solid rgba(34,197,94,0.22); color: #bbf7d0;
+      display: none;
+    }
   </style>
 </head>
 <body>
@@ -225,6 +236,7 @@
     <section class="controls">
       <div class="card">
         <div class="section-title">Modelo GGUF instalado</div>
+        <div id="hwRecNote" class="hw-rec-note"></div>
         <div id="modelList" class="model-list"><div class="sub">Cargando modelos...</div></div>
       </div>
 
@@ -331,21 +343,31 @@
 
     function renderModels(models, activeModelId) {
       const box = $("modelList");
+      const recNote = $("hwRecNote");
       if (!models.length) {
+        recNote.style.display = "none";
         box.innerHTML = `<div class="sub">No hay modelos instalados. Haz clic en <strong>⚙ Instalador / Modelos</strong> arriba.</div>`;
         return;
       }
+      const recModel = models.find(m => m.recommended_for_hw) || models[0];
+      if (recModel && recModel.recommended_for_hw) {
+        recNote.style.display = "block";
+        recNote.innerHTML = `★ <strong>Óptimo para tu hardware:</strong> ${recModel.label} — ${recModel.hw_reason || "Mejor equilibrio calidad/velocidad/RAM"}`;
+      } else {
+        recNote.style.display = "none";
+      }
       if (!selectedModelId || !models.some(m => m.id === selectedModelId)) {
-        selectedModelId = activeModelId || models[0].id;
+        selectedModelId = activeModelId || recModel.id;
         updatePreview();
       }
       box.innerHTML = models.map(m => {
         const active = m.id === selectedModelId ? "active" : "";
         const tag = m.id === activeModelId ? " · ACTIVO" : "";
+        const recBadge = m.recommended_for_hw ? `<span class="rec-pill">★ RECOMENDADO</span>` : "";
         return `
           <div class="model-opt ${active}" data-id="${m.id}">
             <div>
-              <div class="model-name">${m.label}${tag}</div>
+              <div class="model-name">${m.label}${tag}${recBadge}</div>
               <div class="model-hint">${m.hint}</div>
             </div>
             <div class="badge">${m.bits} · ${m.size_gb} GB</div>

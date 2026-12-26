@@ -61,5 +61,11 @@ Registro cronológico de arquitectura, benchmarks reales, incidencias resueltas 
 - **Panel de Control limpio (`panel/index.html`):** eliminadas las pestañas mezcladas; añadido banner de estado operativo visible (`● OPERATIVO` / `○ DETENIDO`), botón `⚡ Probar modelo` (`/api/test`) y accesos discretos a `⚙ Instalador / Modelos` y `⌨ Consola qwen4`.
 - **Detección mejorada:** `IALocal.exe` resuelve automáticamente `RootDir` (propia carpeta, carpeta padre o CWD) y detecta procesos `llama-server.exe` lanzados desde `qwen4.bat`.
 - **CLI `qwen4.bat`:** selector interactivo de modelos `Q2 (UD-IQ2_XS)` / `Q3 (UD-IQ3_XXS)` con auto-calibración `-ncmoe`, telemetría GPU/Temp/VRAM/CPU/RAM y prueba rápida de inferencia.
+- **Actualización in-place (`v1.1.0` — Catálogo ISTA-DASLab, recomendación visual por hardware y benchmarks):**
+  - Añadidos al catálogo con paridad C#/Python (`Program.cs`, `panel/server.py`, `installer/wizard.html`): **`ISTA-DASLab GSQ-RCO-IQ3_XXS`** (3.25 bpw, 14.47 GiB, 100.2% recuperación BF16) y **`ISTA-DASLab GSQ-RCO-Q3_K`** (3.50 bpw escalar K, 15.47 GiB), con separación de familias de tabla n-gram/Engram (`ngram-Q8_0.gguf` 20.27 GiB compartida por HardLink entre modelos ISTA vs `IQ4_NL` 10.73 GiB de Unsloth).
+  - Indicador visual automático **`★ RECOMENDADO`** según hardware detectado (RAM/VRAM) en el Panel Visual (`panel/index.html`) y en la consola CLI (`qwen4.bat`), priorizando y preseleccionando `GSQ-RCO-IQ3_XXS` en equipos de 32 GB RAM.
+  - Refinada la matriz `ComputeOffload` para 8 GB (anti-spill WDDM con ~1 GB VRAM de escritorio) y 16 GB VRAM (RTX 5060 Ti / 4060 Ti / 5070 Ti).
+  - Benchmarks reales en vivo (`RTX 4060 8 GB + Ryzen 5 7600 + 32 GB DDR5`): `GSQ-RCO-IQ3_XXS` superó a `UD-IQ3_XXS` en velocidad (+15%–26%), RAM (−1.41 GB), VRAM y MTP (68.3%–70.6%), logrando `26.55 tok/s` en 128K `q8_0` (`6.45 GB VRAM`).
+  - Correcciones de arranque: renombrada variable reservada `$pid` → `$prefId` en `qwen4.bat`; protegido `print()` bajo `pythonw.exe` en `panel/server.py` y polling rápido a `/` en `panel.bat`.
 - **Instalador generado:** `dist/IA-Local-Setup-1.1.0.exe` (29.42 MB).
 

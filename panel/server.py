@@ -27,31 +27,65 @@ WIZARD_HTML = ROOT / "installer" / "wizard.html"
 PANEL_PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8787
 
 CATALOG = {
+    "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS": {
+        "id": "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS",
+        "label": "Qwen4 35B-A3B · ISTA GSQ-RCO IQ3_XXS",
+        "bits": "3.25-bit GSQ-RCO",
+        "size_gb": 14.47,
+        "engram_gb": 20.27,
+        "min_ram_gb": 28,
+        "recommended": True,
+        "hint": "100.2% calidad del original BF16 (14.5 GB); recomendado para 8–16 GB VRAM y 32 GB RAM",
+        "file1": "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
+        "file2": "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00002-of-00002.gguf",
+        "url1": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
+        "url2": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
+        "engram_family": "ista-ngram",
+    },
+    "Qwen4-35B-A3B-GSQ-RCO-Q3_K": {
+        "id": "Qwen4-35B-A3B-GSQ-RCO-Q3_K",
+        "label": "Qwen4 35B-A3B · ISTA GSQ-RCO Q3_K",
+        "bits": "3.50-bit GSQ-RCO (K)",
+        "size_gb": 15.47,
+        "engram_gb": 20.27,
+        "min_ram_gb": 28,
+        "recommended": True,
+        "hint": "Escalar K puro (99.8% calidad): excelente en CPU AVX-512 (8 GB VRAM) y óptimo en 16–24 GB VRAM",
+        "file1": "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf",
+        "file2": "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00002-of-00002.gguf",
+        "url1": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf",
+        "url2": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
+        "engram_family": "ista-ngram",
+    },
     "Qwen4-35B-A3B-UD-IQ3_XXS": {
         "id": "Qwen4-35B-A3B-UD-IQ3_XXS",
-        "label": "Qwen4 35B-A3B · UD-IQ3_XXS",
+        "label": "Qwen4 35B-A3B · Unsloth UD-IQ3_XXS",
         "bits": "3-bit dinámico",
         "size_gb": 16.03,
         "engram_gb": 10.73,
         "min_ram_gb": 28,
-        "recommended": True,
-        "hint": "Máxima precisión en código y agentes (recomendado para 32 GB RAM)",
+        "recommended": False,
+        "hint": "Alta precisión con descarga total más compacta (Engram IQ4_NL 10.7 GB)",
         "file1": "Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
         "file2": "Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
-        "url_base": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ3_XXS",
+        "url1": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+        "url2": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+        "engram_family": "unsloth-iq4nl",
     },
     "Qwen4-35B-A3B-UD-IQ2_XS": {
         "id": "Qwen4-35B-A3B-UD-IQ2_XS",
-        "label": "Qwen4 35B-A3B · UD-IQ2_XS",
+        "label": "Qwen4 35B-A3B · Unsloth UD-IQ2_XS",
         "bits": "2-bit dinámico",
         "size_gb": 12.06,
         "engram_gb": 10.73,
         "min_ram_gb": 15,
         "recommended": False,
-        "hint": "Más ligero en RAM (~6 GB menos); ideal para 16 GB RAM o multitarea pesada",
+        "hint": "Solo para equipos con 16 GB RAM o consultas cortas (evitar en sesiones agénticas largas)",
         "file1": "Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
         "file2": "Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf",
-        "url_base": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ2_XS",
+        "url1": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
+        "url2": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf",
+        "engram_family": "unsloth-iq4nl",
     },
 }
 
@@ -122,16 +156,38 @@ def list_models():
             "size_gb": size_gb,
             "bits": cat["bits"] if cat else ("2-bit dinámico" if is_2bit else "3-bit dinámico"),
             "hint": cat["hint"] if cat else ("Más ligero en RAM" if is_2bit else "Mayor precisión"),
+            "recommended_for_hw": False,
+            "hw_reason": "",
         })
+    if models:
+        ram_tot = (get_system_telemetry() or {}).get("ram_total_gb", 32.0) or 32.0
+        pref = (
+            ["Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS", "Qwen4-35B-A3B-GSQ-RCO-Q3_K", "Qwen4-35B-A3B-UD-IQ3_XXS", "Qwen4-35B-A3B-UD-IQ2_XS"]
+            if ram_tot >= 26.0 else
+            ["Qwen4-35B-A3B-UD-IQ2_XS", "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS", "Qwen4-35B-A3B-UD-IQ3_XXS", "Qwen4-35B-A3B-GSQ-RCO-Q3_K"]
+        )
+        best = None
+        for pid in pref:
+            best = next((m for m in models if m["id"].lower() == pid.lower()), None)
+            if best:
+                break
+        best = best or models[0]
+        best["recommended_for_hw"] = True
+        best["hw_reason"] = (
+            "Mejor equilibrio calidad/velocidad/RAM para tu hardware (agentes largos y uso diario)"
+            if ram_tot >= 26.0 else
+            "Recomendado para equipos con 16 GB RAM"
+        )
+        models.sort(key=lambda m: not m["recommended_for_hw"])
     return models
 
 
 def get_catalog_status():
     installed_ids = {m["id"] for m in list_models()}
-    has_engram = find_existing_engram() is not None
     items = []
     for mid, info in CATALOG.items():
         d = dict(info)
+        has_engram = find_existing_engram(info.get("engram_family", "unsloth-iq4nl")) is not None
         d["installed"] = mid in installed_ids
         d["download_gb"] = info["size_gb"] if has_engram else round(info["size_gb"] + info["engram_gb"], 2)
         d["engram_shared"] = has_engram and not d["installed"]
@@ -139,11 +195,14 @@ def get_catalog_status():
     return items
 
 
-def find_existing_engram():
+def find_existing_engram(family="unsloth-iq4nl"):
     if not MODELS_DIR.exists():
         return None
     for f in MODELS_DIR.rglob("*-00002-of-00002.gguf"):
-        if f.stat().st_size > 10_000_000_000:
+        sz = f.stat().st_size
+        if family == "ista-ngram" and sz >= 20_000_000_000:
+            return f
+        if family == "unsloth-iq4nl" and 10_000_000_000 <= sz < 16_000_000_000:
             return f
     return None
 
@@ -165,32 +224,38 @@ def compute_offload(model_id, ctx_tokens, kv_selected, vram_gb=8.0):
         kv_eff = "q4_0" if (ctx_tokens >= 196608 and vram_gb <= 10.0) else "q8_0"
 
     is_2bit = "IQ2" in model_id.upper() or "Q2" in model_id.upper()
+    is_ista_compact = "GSQ-RCO-IQ3_XXS" in model_id.upper()
     if vram_gb >= 22.0:
         ncmoe = 0 if is_2bit else (8 if ctx_tokens >= 196608 else 0)
     elif vram_gb >= 15.0:
-        ncmoe = 16 if is_2bit else 22
+        if is_2bit:
+            ncmoe = 6 if ctx_tokens >= 196608 else 0
+        elif is_ista_compact:
+            ncmoe = 10 if ctx_tokens >= 262144 else (6 if ctx_tokens >= 131072 else 3)
+        else:
+            ncmoe = 14 if ctx_tokens >= 262144 else (10 if ctx_tokens >= 131072 else 6)
     elif vram_gb >= 11.0:
-        ncmoe = 26 if is_2bit else 30
+        ncmoe = 24 if is_2bit else (26 if is_ista_compact else 28)
     else:
         # Calibrado para 8 GB VRAM (RTX 4060 / 3060 Ti / 2070S) sin spill WDDM
         if is_2bit:
             if ctx_tokens >= 393216:
-                ncmoe = 39
+                ncmoe = 40
             elif ctx_tokens >= 196608:
-                ncmoe = 37 if kv_eff == "q4_0" else 39
+                ncmoe = 39 if kv_eff == "q4_0" else 40
             elif ctx_tokens >= 131072:
-                ncmoe = 35 if kv_eff == "q4_0" else 36
+                ncmoe = 36 if kv_eff == "q4_0" else 37
             else:
-                ncmoe = 33
+                ncmoe = 34
         else:
             if ctx_tokens >= 393216:
                 ncmoe = 40
             elif ctx_tokens >= 196608:
-                ncmoe = 38 if kv_eff == "q4_0" else 40
+                ncmoe = (39 if is_ista_compact else 40) if kv_eff == "q4_0" else 40
             elif ctx_tokens >= 131072:
-                ncmoe = 36 if kv_eff == "q4_0" else 37
+                ncmoe = 36 if kv_eff == "q4_0" else (37 if is_ista_compact else 38)
             else:
-                ncmoe = 35
+                ncmoe = 35 if is_ista_compact else 36
     return kv_eff, ncmoe
 
 
@@ -486,27 +551,56 @@ def _worker_install_model(model_id):
 
         f1 = mdir / cat["file1"]
         f2 = mdir / cat["file2"]
-        existing_engram = find_existing_engram()
+        engram_family = cat.get("engram_family", "unsloth-iq4nl")
+        min_engram_bytes = 20_000_000_000 if engram_family == "ista-ngram" else 10_000_000_000
+        existing_engram = find_existing_engram(engram_family)
 
-        need_engram = not (f2.exists() and f2.stat().st_size > 10_000_000_000)
+        need_engram = not (f2.exists() and f2.stat().st_size >= min_engram_bytes)
         if need_engram and existing_engram and existing_engram != f2:
             if f2.exists():
                 f2.unlink()
             os.link(str(existing_engram), str(f2))
             need_engram = False
-            _set_install(detail="Tabla Engram compartida por HardLink (0 GB extra).")
+            _set_install(detail=f"Tabla n-gram/Engram compartida por HardLink (ahorra {cat['engram_gb']} GB).")
 
-        span1 = 60.0 if need_engram else 95.0
+        span1 = 50.0 if need_engram else 95.0
         _set_install(stage=f"Descargando pesos principales ({cat['size_gb']} GB)...")
-        _download_with_progress(f"{cat['url_base']}/{cat['file1']}", f1, cat["file1"], 2.0, span1)
+        _download_with_progress(cat["url1"], f1, cat["file1"], 2.0, span1)
 
         if need_engram:
-            _set_install(stage=f"Descargando tabla Engram IQ4_NL ({cat['engram_gb']} GB)...")
-            _download_with_progress(f"{cat['url_base']}/{cat['file2']}", f2, cat["file2"], 62.0, 36.0)
+            engram_label = "n-gram Q8_0" if engram_family == "ista-ngram" else "Engram IQ4_NL"
+            _set_install(stage=f"Descargando tabla {engram_label} ({cat['engram_gb']} GB)...")
+            _download_with_progress(cat["url2"], f2, cat["file2"], 52.0, 46.0)
 
         _set_install(active=False, done=True, progress_pct=100.0, stage=f"{cat['label']} instalado.", detail="Ya puedes seleccionarlo en el Panel de Control.")
     except Exception as e:
         _set_install(active=False, done=False, error=str(e), stage="Error en descarga")
+
+
+def sync_opencode_if_configured(state):
+    cfg_path = Path.home() / ".config" / "opencode" / "opencode.json"
+    if not cfg_path.exists():
+        return
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        prov = (data.get("providers") or {}).get("llama-local")
+        if not prov:
+            return
+        port = int(state.get("port", 8080))
+        alias = state.get("alias", "qwen4-35b-a3b")
+        ctx_tokens = int(state.get("context", 262144))
+        ctx_label = str(state.get("ctx_label", f"{ctx_tokens // 1024}K")).upper()
+        quant = str(state.get("model_id", "")).replace("Qwen4-35B-A3B-", "") or "Local"
+        out_lim = min(32768, ctx_tokens // 4)
+        prov.setdefault("settings", {})["baseURL"] = f"http://127.0.0.1:{port}/v1"
+        m = (prov.get("models") or {}).get(alias)
+        if m is not None:
+            m["name"] = f"Qwen4-35B-A3B · {quant} ({ctx_label})"
+            m.setdefault("limit", {})["context"] = ctx_tokens
+            m["limit"]["output"] = out_lim
+        cfg_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    except Exception:
+        pass
 
 
 def configure_opencode(port=8080):
@@ -516,6 +610,12 @@ def configure_opencode(port=8080):
     if cfg_path.exists():
         backup = cfg_dir / f"opencode.backup-{int(time.time())}.json"
         shutil.copy2(cfg_path, backup)
+
+    st = get_saved_state() or {}
+    ctx_tokens = int(st.get("context", 262144))
+    ctx_label = str(st.get("ctx_label", "256K")).upper()
+    quant = str(st.get("model_id", "")).replace("Qwen4-35B-A3B-", "") or "Local"
+    out_lim = min(32768, ctx_tokens // 4)
 
     data = {
         "$schema": "https://opencode.ai/config.json",
@@ -529,12 +629,12 @@ def configure_opencode(port=8080):
                 },
                 "models": {
                     "qwen4-35b-a3b": {
-                        "name": "Qwen4-35B-A3B (Local 256K)",
+                        "name": f"Qwen4-35B-A3B · {quant} ({ctx_label})",
                         "reasoning": True,
                         "tool_call": True,
                         "limit": {
-                            "context": 262144,
-                            "output": 32768,
+                            "context": ctx_tokens,
+                            "output": out_lim,
                         },
                     }
                 },
@@ -542,7 +642,7 @@ def configure_opencode(port=8080):
         },
         "model": "llama-local/qwen4-35b-a3b",
     }
-    cfg_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    cfg_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return {"ok": True, "path": str(cfg_path)}
 
 
@@ -706,6 +806,7 @@ def start_server(cfg):
         "started_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
     STATE_FILE.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    sync_opencode_if_configured(state)
     return {"ok": True, "state": state}
 
 
@@ -844,7 +945,11 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     srv = ThreadingHTTPServer(("127.0.0.1", PANEL_PORT), Handler)
-    print(f"Qwen4 Panel escuchando en http://127.0.0.1:{PANEL_PORT}", flush=True)
+    if sys.stdout is not None:
+        try:
+            print(f"Qwen4 Panel escuchando en http://127.0.0.1:{PANEL_PORT}", flush=True)
+        except Exception:
+            pass
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

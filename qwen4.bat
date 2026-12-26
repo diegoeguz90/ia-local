@@ -25,6 +25,11 @@ $LogErr    = Join-Path $LogDir "server.err.log"
 function Get-InstalledModels {
     $list = @()
     if (-not (Test-Path $ModelsDir)) { return $list }
+    $ramTot = 32.0
+    try {
+        $os = Get-CimInstance Win32_OperatingSystem
+        $ramTot = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
+    } catch {}
     foreach ($dir in (Get-ChildItem $ModelsDir -Directory | Sort-Object Name)) {
         $mf = Get-ChildItem $dir.FullName -Filter "*-00001-of-*.gguf" -File -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $mf) {
@@ -33,16 +38,38 @@ function Get-InstalledModels {
         if (-not $mf) { continue }
         $gb = [math]::Round($mf.Length / 1GB, 2)
         $is2Bit = ($dir.Name -match "IQ2|Q2")
-        $shortTag = if ($is2Bit) { "Q2 (2-bit, $gb GB)" } else { "Q3 (3-bit, $gb GB)" }
+        $isIstaCompact = ($dir.Name -match "GSQ-RCO-IQ3_XXS")
+        $shortTag = if ($isIstaCompact) { "ISTA 3.25b, $gb GB" }
+                    elseif ($dir.Name -match "GSQ-RCO-Q3_K") { "ISTA 3.5b K, $gb GB" }
+                    elseif ($is2Bit) { "Q2 2-bit, $gb GB" }
+                    else { "Q3 3-bit, $gb GB" }
         $label = $dir.Name -replace "^Qwen4-35B-A3B-", "Qwen4 35B · "
         $list += [PSCustomObject]@{
-            Id       = $dir.Name
-            Label    = $label
-            ShortTag = $shortTag
-            Is2Bit   = $is2Bit
-            SizeGb   = $gb
-            Path     = $mf.FullName
+            Id            = $dir.Name
+            Label         = $label
+            ShortTag      = $shortTag
+            Is2Bit        = $is2Bit
+            IsIstaCompact = $isIstaCompact
+            Recommended   = $false
+            SizeGb        = $gb
+            Path          = $mf.FullName
         }
+    }
+    if ($list.Count -gt 0) {
+        $pref = if ($ramTot -ge 26) {
+            @("Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS", "Qwen4-35B-A3B-GSQ-RCO-Q3_K", "Qwen4-35B-A3B-UD-IQ3_XXS", "Qwen4-35B-A3B-UD-IQ2_XS")
+        } else {
+            @("Qwen4-35B-A3B-UD-IQ2_XS", "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS", "Qwen4-35B-A3B-UD-IQ3_XXS")
+        }
+        $best = $null
+        foreach ($prefId in $pref) {
+            $best = $list | Where-Object { $_.Id -eq $prefId } | Select-Object -First 1
+            if ($best) { break }
+        }
+        if (-not $best) { $best = $list[0] }
+        $best.Recommended = $true
+        $best.ShortTag = "★ RECOMENDADO · $($best.ShortTag)"
+        $list = @($list | Sort-Object { -not $_.Recommended })
     }
     return $list
 }
@@ -66,9 +93,9 @@ $Cfg = [ordered]@{
     Alias       = "qwen4-35b-a3b"
 }
 
-# Preferir Q3 (UD-IQ3_XXS) por defecto si esta instalado
+# Preferir el modelo recomendado para el hardware por defecto
 for ($mi = 0; $mi -lt $InstalledModels.Count; $mi++) {
-    if (-not $InstalledModels[$mi].Is2Bit) { $Cfg.ModelIdx = $mi; break }
+    if ($InstalledModels[$mi].Recommended) { $Cfg.ModelIdx = $mi; break }
 }
 
 function Parse-ContextTokens([string]$val) {
@@ -100,16 +127,17 @@ function Resolve-EffectiveParams {
     } else { $kvSel }
 
     $is2Bit = ($null -ne $m -and $m.Is2Bit)
+    $isIstaCompact = ($null -ne $m -and $m.IsIstaCompact)
     if ($is2Bit) {
-        $ncmoe = if ($ctxTokens -ge 393216) { 39 }
-                 elseif ($ctxTokens -ge 196608) { if ($kvEff -eq "q4_0") { 37 } else { 39 } }
-                 elseif ($ctxTokens -ge 131072) { if ($kvEff -eq "q4_0") { 35 } else { 36 } }
-                 else { 33 }
+        $ncmoe = if ($ctxTokens -ge 393216) { 40 }
+                 elseif ($ctxTokens -ge 196608) { if ($kvEff -eq "q4_0") { 39 } else { 40 } }
+                 elseif ($ctxTokens -ge 131072) { if ($kvEff -eq "q4_0") { 36 } else { 37 } }
+                 else { 34 }
     } else {
         $ncmoe = if ($ctxTokens -ge 393216) { 40 }
-                 elseif ($ctxTokens -ge 196608) { if ($kvEff -eq "q4_0") { 38 } else { 40 } }
-                 elseif ($ctxTokens -ge 131072) { if ($kvEff -eq "q4_0") { 36 } else { 37 } }
-                 else { 35 }
+                 elseif ($ctxTokens -ge 196608) { if ($kvEff -eq "q4_0") { if ($isIstaCompact) { 39 } else { 40 } } else { 40 } }
+                 elseif ($ctxTokens -ge 131072) { if ($kvEff -eq "q4_0") { 36 } else { if ($isIstaCompact) { 37 } else { 38 } } }
+                 else { if ($isIstaCompact) { 35 } else { 36 } }
     }
 
     return [PSCustomObject]@{
@@ -332,8 +360,35 @@ function Start-Server {
         started_at  = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
     } | ConvertTo-Json | Set-Content -Path $StateFile -Encoding UTF8
 
+    Sync-OpenCodeConfig -ModelId $p.Model.Id -CtxLabel $p.ContextLabel -CtxTokens $p.ContextTokens -Port $p.Port -Alias $Cfg.Alias
+
     Write-Host "  LISTO! API OpenAI: http://${healthHost}:$($p.Port)/v1 | Modelo: $($p.Model.Label)" -ForegroundColor Green
     return $true
+}
+
+function Sync-OpenCodeConfig([string]$ModelId, [string]$CtxLabel, [int]$CtxTokens, [int]$Port, [string]$Alias) {
+    $ocPath = Join-Path $env:USERPROFILE ".config\opencode\opencode.json"
+    if (-not (Test-Path $ocPath)) { return }
+    try {
+        $json = Get-Content $ocPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if (-not $json.providers -or -not $json.providers.'llama-local') { return }
+        $prov = $json.providers.'llama-local'
+        if ($prov.settings) { $prov.settings.baseURL = "http://127.0.0.1:$Port/v1" }
+        $quant = ($ModelId -replace "^Qwen4-35B-A3B-", "")
+        $ctxUpper = $CtxLabel.ToUpperInvariant()
+        $outLim = [math]::Min(32768, [int][math]::Floor($CtxTokens / 4))
+        $mObj = $prov.models.$Alias
+        if ($mObj) {
+            $mObj.name = "Qwen4-35B-A3B - $quant ($ctxUpper)"
+            if ($mObj.limit) {
+                $mObj.limit.context = $CtxTokens
+                $mObj.limit.output  = $outLim
+            }
+        }
+        $outTxt = ($json | ConvertTo-Json -Depth 10) + "`n"
+        [System.IO.File]::WriteAllText($ocPath, $outTxt, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host "  OpenCode sincronizado -> Qwen4-35B-A3B - $quant ($ctxUpper | $CtxTokens tok)" -ForegroundColor DarkCyan
+    } catch {}
 }
 
 function Test-Inference([string]$baseUrl) {
