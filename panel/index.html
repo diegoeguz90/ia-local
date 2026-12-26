@@ -264,10 +264,14 @@
         </div>
         <div class="form-row">
           <div>
-            <label for="hostSelect">Acceso de red</label>
-            <select id="hostSelect">
-              <option value="127.0.0.1" selected>Local (127.0.0.1)</option>
-              <option value="0.0.0.0">WSL2 / LAN (0.0.0.0)</option>
+            <label for="ramLimitSelect">Límite RAM del servidor (Working Set)</label>
+            <select id="ramLimitSelect" title="Limita la RAM física (mmap Engram) que usa llama-server para dejar el resto libre a Windows y tus apps">
+              <option value="auto" selected>Auto (deja ~12–15 GB libres)</option>
+              <option value="14">14 GB (máx. RAM libre)</option>
+              <option value="16">16 GB (recomendado 32 GB)</option>
+              <option value="18">18 GB (equilibrado)</option>
+              <option value="22">22 GB (más caché Engram)</option>
+              <option value="0">Sin límite (mmap libre)</option>
             </select>
           </div>
           <div>
@@ -275,9 +279,20 @@
             <input id="portInput" type="number" min="1024" max="65535" value="8080" />
           </div>
         </div>
-        <div class="toggle-row">
-          <span>Aceleración MTP (speculative decoding)</span>
-          <input id="mtpCheck" type="checkbox" checked />
+        <div class="form-row">
+          <div>
+            <label for="hostSelect">Acceso de red</label>
+            <select id="hostSelect">
+              <option value="127.0.0.1" selected>Local (127.0.0.1)</option>
+              <option value="0.0.0.0">WSL2 / LAN (0.0.0.0)</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <div class="toggle-row" style="width:100%;">
+              <span>Aceleración MTP</span>
+              <input id="mtpCheck" type="checkbox" checked />
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -404,6 +419,7 @@
           if (st.kv_selected) $("kvSelect").value = st.kv_selected;
           if (st.host) $("hostSelect").value = st.host;
           if (st.port) $("portInput").value = st.port;
+          if (st.ram_limit_selected != null) $("ramLimitSelect").value = String(st.ram_limit_selected);
           $("mtpCheck").checked = st.mtp !== false;
           updatePreview();
         }
@@ -426,8 +442,9 @@
           $("btnStop").disabled = busy;
           $("btnTest").disabled = busy || !ok;
           $("btnChat").disabled = !ok;
+          const limTxt = st.ram_limit_gb > 0 ? ` · RAM ≤ ${st.ram_limit_gb} GB` : "";
           $("activeMeta").textContent = st.model_label
-            ? `Activo: ${st.model_label} · ${st.ctx_label || st.context} · KV ${st.kv_quant} · -ncmoe ${st.cpu_moe}`
+            ? `Activo: ${st.model_label} · ${st.ctx_label || st.context} · KV ${st.kv_quant} · -ncmoe ${st.cpu_moe}${limTxt}`
             : `Activo (PID ${srv.pid})`;
         } else {
           dot.className = "dot";
@@ -477,7 +494,8 @@
 
           $("ramVal").textContent = `${s.ram_used_gb.toFixed(1)} / ${s.ram_total_gb.toFixed(1)} GB`;
           $("ramFree").textContent = `Libre: ${(s.ram_free_gb ?? (s.ram_total_gb - s.ram_used_gb)).toFixed(1)} GB`;
-          $("procRam").textContent = `Servidor: ${srv.ram_gb || 0} GB`;
+          const limBadge = (srv.running && st.ram_limit_gb > 0) ? ` / máx ${st.ram_limit_gb} GB` : "";
+          $("procRam").textContent = `Servidor: ${srv.ram_gb || 0} GB${limBadge}`;
           setBar("ramBar", s.ram_pct);
         }
 
@@ -512,6 +530,7 @@
             kv_quant: $("kvSelect").value,
             host: $("hostSelect").value,
             port: parseInt($("portInput").value, 10) || 8080,
+            ram_limit: $("ramLimitSelect").value,
             mtp: $("mtpCheck").checked,
           }),
         });
@@ -564,6 +583,22 @@
     };
     $("ctxSelect").onchange = updatePreview;
     $("kvSelect").onchange = updatePreview;
+    $("ramLimitSelect").onchange = async () => {
+      try {
+        const res = await fetch("/api/ram-limit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ram_limit: $("ramLimitSelect").value }),
+        });
+        if (res.ok) {
+          const d = await res.json();
+          setToast(d.ram_limit_gb > 0
+            ? `✓ Límite de RAM aplicado en vivo: máx. ${d.ram_limit_gb} GB`
+            : "✓ Límite de RAM desactivado en vivo (mmap libre)");
+          poll();
+        }
+      } catch {}
+    };
 
     checkInitialReady();
     poll();

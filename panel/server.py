@@ -1,3 +1,4 @@
+import ctypes
 import json
 import os
 import re
@@ -257,6 +258,79 @@ def compute_offload(model_id, ctx_tokens, kv_selected, vram_gb=8.0):
             else:
                 ncmoe = 35 if is_ista_compact else 36
     return kv_eff, ncmoe
+
+
+def resolve_ram_limit_gb(selected="auto"):
+    s = str(selected if selected is not None else "auto").strip().lower()
+    if s in ("0", "none", "off", "unlimited"):
+        return 0
+    if s.isdigit():
+        val = int(s)
+        if 6 <= val <= 256:
+            return val
+    ram_tot = (get_system_telemetry() or {}).get("ram_total_gb", 32.0) or 32.0
+    if ram_tot >= 56.0:
+        return min(42, int(ram_tot - 16.0))
+    if ram_tot >= 26.0:
+        return max(14, int(ram_tot * 0.52))
+    return max(8, int(ram_tot - 5.0))
+
+
+def apply_process_ram_limit(pid, limit_gb):
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+        k32.OpenProcess.restype = ctypes.c_void_p
+        k32.SetProcessWorkingSetSizeEx.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_size_t,
+            ctypes.c_size_t,
+            ctypes.c_uint32,
+        ]
+        k32.SetProcessWorkingSetSizeEx.restype = ctypes.c_int
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        k32.CloseHandle.restype = ctypes.c_int
+
+        h_proc = k32.OpenProcess(0x0100 | 0x0400, 0, int(pid))
+        if not h_proc:
+            return False, ctypes.get_last_error()
+        try:
+            min_bytes = 64 * 1024 * 1024
+            if limit_gb > 0:
+                max_bytes = int(limit_gb) * 1024 * 1024 * 1024
+                flags = 0x00000004 | 0x00000002  # HARDWS_MAX_ENABLE | HARDWS_MIN_DISABLE
+            else:
+                max_bytes = 1024 * 1024 * 1024
+                flags = 0x00000008 | 0x00000002  # HARDWS_MAX_DISABLE | HARDWS_MIN_DISABLE
+            ok = bool(k32.SetProcessWorkingSetSizeEx(h_proc, min_bytes, max_bytes, flags))
+            return ok, 0 if ok else ctypes.get_last_error()
+        finally:
+            k32.CloseHandle(h_proc)
+    except Exception:
+        return False, -1
+
+
+def apply_ram_limit_to_running_server(selected="auto"):
+    procs = get_llama_pids()
+    if not procs:
+        return {"ok": False, "error": "El servidor está detenido."}
+    limit_gb = resolve_ram_limit_gb(selected)
+    ok, err = apply_process_ram_limit(procs[0]["pid"], limit_gb)
+    if not ok:
+        return {"ok": False, "error": f"No se pudo aplicar el límite de RAM (Win32 error {err})."}
+    state = get_saved_state() or {"pid": procs[0]["pid"]}
+    state["ram_limit_gb"] = limit_gb
+    state["ram_limit_selected"] = str(selected or "auto").strip()
+    try:
+        STATE_FILE.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "pid": procs[0]["pid"],
+        "ram_limit_gb": limit_gb,
+        "ram_limit_selected": state["ram_limit_selected"],
+    }
 
 
 def get_saved_state():
@@ -728,6 +802,8 @@ def start_server(cfg):
     mtp = bool(cfg.get("mtp", True))
     threads = int(cfg.get("threads", default_threads))
     alias = cfg.get("alias", "qwen4-35b-a3b")
+    ram_limit_sel = str(cfg.get("ram_limit", "auto"))
+    ram_limit_gb = resolve_ram_limit_gb(ram_limit_sel)
 
     args = [
         str(SERVER_EXE),
@@ -770,6 +846,8 @@ def start_server(cfg):
         startupinfo=si,
         creationflags=subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS,
     )
+    if ram_limit_gb > 0:
+        apply_process_ram_limit(proc.pid, ram_limit_gb)
 
     h_host = "127.0.0.1" if host == "0.0.0.0" else host
     ready = False
@@ -803,6 +881,8 @@ def start_server(cfg):
         "kv_selected": kv_sel,
         "cpu_moe": ncmoe,
         "mtp": mtp,
+        "ram_limit_gb": ram_limit_gb,
+        "ram_limit_selected": ram_limit_sel,
         "started_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
     STATE_FILE.write_text(json.dumps(state, indent=2), encoding="utf-8")
@@ -873,6 +953,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(res, 200 if res.get("ok") else 500)
         elif self.path == "/api/stop":
             self._send_json(stop_server())
+        elif self.path == "/api/ram-limit":
+            res = apply_ram_limit_to_running_server(body.get("ram_limit", "auto"))
+            self._send_json(res, 200 if res.get("ok") else 400)
         elif self.path == "/api/preview-offload":
             gpu = get_gpu_telemetry()
             vram_gb = (gpu["vram_total_mb"] / 1024.0) if (gpu and gpu.get("vram_total_mb")) else 8.0

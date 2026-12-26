@@ -110,6 +110,21 @@ internal static class Program
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessWorkingSetSizeEx(IntPtr hProcess, UIntPtr dwMinimumWorkingSetSize, UIntPtr dwMaximumWorkingSetSize, uint Flags);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    private const uint PROCESS_SET_QUOTA = 0x0100;
+    private const uint PROCESS_QUERY_INFORMATION = 0x0400;
+    private const uint QUOTA_LIMITS_HARDWS_MIN_DISABLE = 0x00000002;
+    private const uint QUOTA_LIMITS_HARDWS_MAX_ENABLE = 0x00000004;
+    private const uint QUOTA_LIMITS_HARDWS_MAX_DISABLE = 0x00000008;
+
     public static async Task Main(string[] args)
     {
         Http.DefaultRequestHeaders.UserAgent.ParseAdd("IA-Local-Panel/1.0");
@@ -257,6 +272,13 @@ internal static class Program
                 else if (path == "/api/stop")
                 {
                     await SendJsonAsync(resp, StopServer());
+                }
+                else if (path == "/api/ram-limit")
+                {
+                    string sel = body["ram_limit"]?.ToString() ?? "auto";
+                    var res = ApplyRamLimitToRunningServer(sel);
+                    resp.StatusCode = (res["ok"]?.GetValue<bool>() ?? false) ? 200 : 400;
+                    await SendJsonAsync(resp, res);
                 }
                 else if (path == "/api/preview-offload")
                 {
@@ -554,6 +576,79 @@ internal static class Program
         return (kvEff, ncmoe);
     }
 
+    private static int ResolveRamLimitGb(string? selected)
+    {
+        string s = (selected ?? "auto").Trim().ToLowerInvariant();
+        if (s == "0" || s == "none" || s == "off" || s == "unlimited") return 0;
+        if (int.TryParse(s, out int parsed) && parsed >= 6 && parsed <= 256) return parsed;
+
+        var mem = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
+        GlobalMemoryStatusEx(ref mem);
+        double totalGb = mem.ullTotalPhys / 1073741824.0;
+        if (totalGb >= 56.0) return Math.Min(42, (int)Math.Floor(totalGb - 16.0));
+        if (totalGb >= 26.0) return Math.Max(14, (int)Math.Floor(totalGb * 0.52));
+        return Math.Max(8, (int)Math.Floor(totalGb - 5.0));
+    }
+
+    private static (bool ok, int err) ApplyProcessRamLimit(int pid, int limitGb)
+    {
+        IntPtr hProc = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, false, pid);
+        if (hProc == IntPtr.Zero) return (false, Marshal.GetLastWin32Error());
+        try
+        {
+            ulong minBytes = 64UL * 1024UL * 1024UL;
+            bool ok;
+            if (limitGb > 0)
+            {
+                ulong maxBytes = (ulong)limitGb * 1024UL * 1024UL * 1024UL;
+                ok = SetProcessWorkingSetSizeEx(
+                    hProc,
+                    new UIntPtr(minBytes),
+                    new UIntPtr(maxBytes),
+                    QUOTA_LIMITS_HARDWS_MAX_ENABLE | QUOTA_LIMITS_HARDWS_MIN_DISABLE);
+            }
+            else
+            {
+                ulong dummyMax = 1024UL * 1024UL * 1024UL;
+                ok = SetProcessWorkingSetSizeEx(
+                    hProc,
+                    new UIntPtr(minBytes),
+                    new UIntPtr(dummyMax),
+                    QUOTA_LIMITS_HARDWS_MAX_DISABLE | QUOTA_LIMITS_HARDWS_MIN_DISABLE);
+            }
+            return (ok, ok ? 0 : Marshal.GetLastWin32Error());
+        }
+        finally
+        {
+            CloseHandle(hProc);
+        }
+    }
+
+    private static JsonObject ApplyRamLimitToRunningServer(string selected)
+    {
+        var procs = GetLlamaPids();
+        if (procs.Count == 0)
+            return new JsonObject { ["ok"] = false, ["error"] = "El servidor está detenido." };
+
+        int limitGb = ResolveRamLimitGb(selected);
+        var (ok, err) = ApplyProcessRamLimit(procs[0].pid, limitGb);
+        if (!ok)
+            return new JsonObject { ["ok"] = false, ["error"] = $"No se pudo aplicar el límite de RAM (Win32 error {err})." };
+
+        var state = GetSavedState() ?? new JsonObject { ["pid"] = procs[0].pid };
+        state["ram_limit_gb"] = limitGb;
+        state["ram_limit_selected"] = string.IsNullOrWhiteSpace(selected) ? "auto" : selected.Trim();
+        try { File.WriteAllText(StateFile, state.ToJsonString(JsonPretty), Encoding.UTF8); } catch { }
+
+        return new JsonObject
+        {
+            ["ok"] = true,
+            ["pid"] = procs[0].pid,
+            ["ram_limit_gb"] = limitGb,
+            ["ram_limit_selected"] = state["ram_limit_selected"]!.GetValue<string>()
+        };
+    }
+
     private static JsonObject? GetSavedState()
     {
         if (!File.Exists(StateFile)) return null;
@@ -847,6 +942,8 @@ internal static class Program
         bool mtp = cfg["mtp"]?.GetValue<bool>() ?? true;
         int threads = cfg["threads"]?.GetValue<int>() ?? defaultThreads;
         string alias = cfg["alias"]?.GetValue<string>() ?? "qwen4-35b-a3b";
+        string ramLimitSel = cfg["ram_limit"]?.ToString() ?? "auto";
+        int ramLimitGb = ResolveRamLimitGb(ramLimitSel);
 
         var args = new List<string>
         {
@@ -887,6 +984,7 @@ internal static class Program
 
         var proc = Process.Start(psi);
         if (proc == null) return new JsonObject { ["ok"] = false, ["error"] = "No se pudo lanzar llama-server.exe" };
+        if (ramLimitGb > 0) ApplyProcessRamLimit(proc.Id, ramLimitGb);
 
         // Redirigir salida a archivos en segundo plano
         _ = Task.Run(async () =>
@@ -939,6 +1037,8 @@ internal static class Program
             ["kv_selected"] = kvSel,
             ["cpu_moe"] = ncmoe,
             ["mtp"] = mtp,
+            ["ram_limit_gb"] = ramLimitGb,
+            ["ram_limit_selected"] = ramLimitSel,
             ["started_at"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
         };
         File.WriteAllText(StateFile, state.ToJsonString(JsonPretty), Encoding.UTF8);
